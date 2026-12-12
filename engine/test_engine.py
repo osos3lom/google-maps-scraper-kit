@@ -1320,13 +1320,13 @@ class ApiP3(Server):
         for gone in ('id="keywords"', 'id="coords"', 'id="kwpick"', "<datalist", "Start anyway"):
             self.assertNotIn(gone, ui)
         self.assertIn("a.download = fileName(j) + (fmt === 'leads' ? '-leads.csv' : '.' + fmt)", ui)
-        self.assertIn("button(row, 'Leads CSV', () => download(j, 'leads'))", ui)
+        self.assertIn("button(row, t('leads_csv'), () => download(j, 'leads'))", ui)
         self.assertIn("toLocaleString", ui)
         self.assertIn('<link rel="icon" href="data:image/svg+xml,', ui)
         # as gosom: a star button, and a sponsor box that can be closed; paid sponsors in it only when
         # sponsors.json lists one Mahan marked "ui": true, https links only, four at most
-        self.assertIn('Star on GitHub</a>', ui)
-        self.assertIn('Sponsor on GitHub</a>', ui)
+        self.assertIn('<span data-i18n="star">Star on GitHub</span></a>', ui)
+        self.assertIn('<span data-i18n="sponsor">Sponsor on GitHub</span></a>', ui)
         self.assertIn('id="sp-close"', ui)
         self.assertIn('<div class="sp-grid" id="sp-grid" hidden>', ui)
         for rule in ("s.ui === true", "s.url.startsWith('https://')", ".slice(0, 4)", "noopener noreferrer sponsored"):
@@ -1339,6 +1339,59 @@ class ApiP3(Server):
             self.assertIn(rule, ui)
         script = re.search(r"<script nonce=[^>]+>(.*)</script>", ui, re.S).group(1)
         self.assertNotIn("'\n'", script)  # PAGE must say \\n: a bare newline in a JS string breaks the page
+
+    def test_results_page(self):
+        """/results?id=<job> shows one job's rows in the browser: as text only, links from safe schemes only."""
+        import ui_text
+        code, body, r = self.call("GET", "/results?id=00000000-0000-0000-0000-000000000000")
+        self.assertEqual(code, 200)
+        page = body.decode()
+        csp = r.getheader("Content-Security-Policy")
+        nonce = re.search(r"script-src 'nonce-([^']+)'", csp).group(1)
+        self.assertIn("connect-src 'self';", csp)  # the rows come from this engine and go nowhere else
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertIn(f'<script nonce="{nonce}">', page)
+        self.assertIn('<meta name="referrer" content="no-referrer">', page)
+        self.assertIn("const I18N = " + serve.I18N_JS + ";", page)
+        self.assertIn(serve.STYLE, page)  # the main page's look
+        self.assertNotRegex(page, r"\{[a-z_]+\}")
+        self.assertNotIn(".innerHTML", page)
+        self.assertNotIn("insertAdjacentHTML", page)
+        for rule in ("x.protocol === 'https:' || x.protocol === 'http:' ? x.href : ''",  # websites and socials
+                     "return /^9665\\d{8}$/.test(d) ? 'https://wa.me/' + d : ''",  # a WhatsApp chat only for a Saudi mobile
+                     "a.rel = 'noopener noreferrer nofollow'", "'mailto:' + e", "? 'tel:' + d : ''",
+                     "name.textContent = r.title", "'/api/v1/jobs/' + ID + '/download?format=json'"):
+            self.assertIn(rule, page)
+        keys = set(re.findall(r'data-i18n(?:-[a-z-]+)?="([a-z_]+)"', page)) | set(re.findall(r"\bt\('([a-z_]+)'[,)]", page))
+        self.assertEqual(keys - set(ui_text.EN), set())  # every piece of text in both languages
+        ui = self.call("GET", "/")[1].decode()
+        self.assertIn("v.href = '/results?id=' + encodeURIComponent(j.ID);", ui)
+        self.assertIn("v.textContent = t('view');", ui)
+
+    def test_page_in_english_and_arabic(self):
+        """The page's text comes from engine/ui_text.py in both languages; Arabic turns the page right to left."""
+        import ui_text
+        self.assertEqual(set(ui_text.EN), set(ui_text.AR))  # every piece of the page in both languages
+        for lang in (ui_text.EN, ui_text.AR):
+            for k, v in lang.items():
+                self.assertTrue(v.strip(), k)
+                self.assertNotIn("<", v, k)  # text only: the script sets it as text, never as HTML
+        for k, v in ui_text.EN.items():  # the same %1 %2 … in both, so no value goes missing
+            self.assertEqual(sorted(re.findall(r"%\d", v)), sorted(re.findall(r"%\d", ui_text.AR[k])), k)
+        ui = self.call("GET", "/")[1].decode()
+        self.assertIn("const I18N = " + serve.I18N_JS + ";", ui)
+        self.assertIn("أداة استخراج بيانات خرائط Google", ui)  # Arabic arrives as UTF-8 text
+        keys = set(re.findall(r'data-i18n(?:-[a-z-]+)?="([a-z_]+)"', ui))
+        self.assertTrue(keys)
+        self.assertEqual(keys - set(ui_text.EN), set())  # every marked element has its text
+        for rule in ("html.dir = LANG === 'ar' ? 'rtl' : 'ltr'", "localStorage.setItem('gmskit-ui-lang', LANG)",
+                     "el.textContent = t(el.dataset.i18n)", "indexOf('ar') === 0 ? 'ar' : 'en'", 'id="ui-lang"'):
+            self.assertIn(rule, ui)
+        self.assertNotIn(".innerHTML", ui)
+        self.assertNotIn("prefers-color-scheme: dark", ui)  # light theme only
+        css = re.search(r"<style nonce=[^>]+>(.*?)</style>", ui, re.S).group(1)
+        for side in (r"\bleft:", r"\bright:", r"margin-left", r"margin-right", r"padding-left", r"padding-right", r"text-align: left"):
+            self.assertNotRegex(css, side)  # logical properties only, so Arabic mirrors the layout
 
 
 class ApiKeyDocs(Server):
