@@ -1193,10 +1193,16 @@ class Websites(unittest.TestCase):
         self.assertEqual((rows[0]["emails"], rows[0].get("instagram", "")), ("", ""))
         sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
         import scrape  # the same rule as the script (owns_site in both files)
-        self.assertEqual((jobs.CATEGORY_STOP, jobs.TAG_RE.pattern), (scrape._CATEGORY_STOP, scrape._TAG_RE.pattern))
+        self.assertEqual((jobs.CATEGORY_STOP, jobs.TAG_RE.pattern, jobs.DIGITS, jobs.ALEF, jobs.CATEGORY_AR),
+                         (scrape._CATEGORY_STOP, scrape._TAG_RE.pattern, scrape._DIGITS, scrape._ALEF, scrape._CATEGORY_AR))
         ok = "We fix leaks fast across Austin with upfront prices and same-day visits. " * 4
         for page in (bank, ok + " plumbing", ok + " 512-890-2933", ok, "", "<p>short</p>"):
             self.assertEqual(jobs.owns_site(page, rows[0]), scrape.owns_site(page, rows[0]), page[:40])
+        # An Arabic homepage: Arabic-Indic digits, and the trade in Arabic while the category is English
+        ar = "مرحبا بكم في موقعنا، نخدم عملاءنا في جدة بأفضل الأسعار وأسرع الخدمات. " * 5
+        jed = {"phone": "012 234 5678", "category": "Real estate agency"}
+        for page, want in ((ar + "اتصل بنا ٠١٢ ٢٣٤ ٥٦٧٨", True), (ar + "شركة الأفق العقارية", True), (ar, False)):
+            self.assertEqual((jobs.owns_site(page, jed), scrape.owns_site(page, jed)), (want, want), page[-20:])
 
     def test_mx_answers(self):
         def doh(answer):
@@ -1227,6 +1233,9 @@ class Websites(unittest.TestCase):
                          (scrape._JUNK_EXT, scrape._JUNK_DOMAIN, scrape._JUNK_LOCAL, scrape._TOKEN.pattern))
         site = '<a href="https://instagram.com/squarespace">built with</a> <a href="https://instagram.com/realcafe">us</a>'
         self.assertEqual(jobs.find_socials(site)["instagram"], "https://instagram.com/realcafe")  # not the builder's own
+        chat = '<a href="https://api.whatsapp.com/send?phone=966501234567">w</a> <a href="https://snapchat.com/add/cafe">s</a>'
+        self.assertEqual(jobs.find_socials(chat), scrape._find_socials(chat))
+        self.assertEqual(jobs.find_socials(chat)["whatsapp"], "https://wa.me/966501234567")
 
 
 class ApiP3(Server):

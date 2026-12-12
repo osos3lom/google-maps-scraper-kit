@@ -1,6 +1,6 @@
 ---
 name: google-maps-scraper
-description: Google Maps scraper for lead generation. Turns a business type and a place into a clean CSV of local businesses by driving the kit's own Google Maps engine, running locally (with Python and a headless Chrome, or in Docker) as a REST API on localhost:8080. Returns 8 lead fields by default (name, phone, email, website, category, address, rating and review count), plus social profiles by default (Instagram, Facebook, LinkedIn, TikTok, YouTube, X; `--no-socials` skips them), row filters such as businesses without a website, or all 36 raw fields. The agent reports the row counts and the file path and never reads the scraped rows. Use when the user wants a lead list, "a list of [businesses] in [place]", local business data, contact enrichment for places (emails, phones, socials), or a whole-city run past Google's ~120 results per search. Do not use for scraping Instagram, TikTok, YouTube, X or any other social media platform directly.
+description: Google Maps scraper for lead generation. Turns a business type and a place into a clean CSV of local businesses by driving the kit's own Google Maps engine, running locally (with Python and a headless Chrome, or in Docker) as a REST API on localhost:8080. Returns 8 lead fields by default (name, phone, email, website, category, address, rating and review count), plus social profiles by default (Instagram, Facebook, LinkedIn, TikTok, YouTube, X, Snapchat, WhatsApp; `--no-socials` skips them), row filters such as businesses without a website, or all 36 raw fields. The agent reports the row counts and the file path and never reads the scraped rows. Use when the user wants a lead list, "a list of [businesses] in [place]", local business data, contact enrichment for places (emails, phones, socials), or a whole-city run past Google's ~120 results per search. Do not use for scraping Instagram, TikTok, YouTube, X or any other social media platform directly.
 ---
 
 # Google Maps Scraper
@@ -63,15 +63,28 @@ python3 scripts/scrape.py "<business type> in <City, ST>" --city "<City, ST>" --
   pages, 16 at a time. `--no-email` skips the crawl for a fast run; `--no-deep-emails` checks homepages
   only; `--verify-emails` checks each address's domain over DNS (dns.google, no key), drops domains
   that do not exist and adds `email_host` (`google_workspace`, `microsoft_365`, `other`, `none`).
-- **Socials: on by default.** The script finds Instagram, Facebook, LinkedIn, TikTok, YouTube and X
+- **Socials: on by default.** The script finds Instagram, Facebook, LinkedIn, TikTok, YouTube, X, Snapchat and WhatsApp
   links on each website, reusing the homepage the email crawl fetched. The user can skip them with
   `--no-socials`; otherwise leave them on (see "Social profiles" below).
 - **Reviews:** `--reviews N` (1 to 5) reads up to N reviews per place from its panel, without reviewer
   names, and the star histogram (`user_reviews`, `reviews_per_rating`). One more page load per
   place, about 2-4 s each.
+- **WhatsApp (Saudi numbers):** `--whatsapp`, on by default with `--country sa`, adds `phone_e164`,
+  `phone_type` (`mobile`, `landline`, `unified`, `tollfree`, `other`) and a `wa.me` `whatsapp_link` for each
+  Saudi mobile (05X), reading numbers without a country code as Saudi. `--no-whatsapp` leaves them out and
+  `--mobile-only` keeps only mobiles. `--whatsapp-text "<message>"` pre-fills a message in each link
+  (`{name}` becomes the business's name). A mobile may still not be on WhatsApp: never check who is
+  registered, and never send messages in bulk; the links are for one-to-one outreach.
+- **Arabic names:** `--arabic-names` adds `title_ar` by running the same search again with Google in
+  Arabic: twice the time and the Google traffic, so say so once. Arabic keywords work too
+  (`examples/queries.saudi.txt`).
+- **Outreach page:** `--outreach` also writes `<file>-outreach.html`, a static click-to-chat page (WhatsApp,
+  Instagram, Snapchat, call and map buttons). Report its path; do not open or read it, since it holds
+  scraped text. `scripts/leads.py <file> --outreach` rebuilds it from a saved file. Recipe:
+  `docs/recipes/saudi-whatsapp-leads.md`.
 - **`--lang xx`** (default `en`) is Google's interface language; **`--country xx`** is the country Google
   ranks and formats results for (default: the country of the machine's IP).
-- **Output:** `results-<short job id>.csv` in the working folder, with the 8 lead fields and the six
+- **Output:** `results-<short job id>.csv` in the working folder, with the 8 lead fields and the eight
   social columns; `--reviews` adds `reviews_per_rating` and `user_reviews` (free text: leave it in
   the file), `--verify-emails` adds `email_host`, `--tech` adds its columns. `--out <name>` names the
   file, `.csv` or `.json` only (a `.json` extension writes JSON; `--json` too), `--full` keeps every raw column,
@@ -100,12 +113,12 @@ python3 scripts/scrape.py "<business type> in <City, ST>" --city "<City, ST>" --
 - **Proxies:** `--proxy <url the user supplies>` (repeatable; `http`, `https`, `socks5`, `socks5h`; a
   login only on `http` and `https`). See "Rate limits, blocks and proxies".
 - **Filters and follow-up runs:** `--no-website` (the classic web-design prospect list),
-  `--min-rating 4.5`, `--min-reviews 20`, `--has-phone`, `--has-email`, `--limit N`. When Google
+  `--min-rating 4.5`, `--min-reviews 20`, `--has-phone`, `--mobile-only`, `--has-email`, `--limit N`. When Google
   sent no review counts at all, `--min-reviews` is ignored with a warning: say so. `--exclude
   earlier.csv` (repeatable, `.csv` or `.json`) drops places from an earlier run, so a weekly re-run
   returns only new leads. Filters run in code, before the website crawl (`--has-email` after it).
 - **Who already advertises:** `--tech` reads each homepage for a Meta Pixel, Google Ads tag,
-  analytics, Bing Ads, LinkedIn Insight and TikTok pixels, the platform (WordPress, Shopify, Wix,
+  analytics, Bing Ads, LinkedIn Insight, TikTok and Snapchat pixels, the platform (WordPress, Shopify, Wix,
   Squarespace, Webflow) and mobile support, scores each lead 0-100 (`intent_score`: pixels dominate,
   reviews, rating and an email add a little) and sorts highest first. It finds installed tags, not
   live ad campaigns. Zero LLM tokens.
@@ -127,16 +140,17 @@ or Google Sheets, or in the web UI at `http://localhost:8080` (Leads CSV, Full C
 **Questions about the rows** (which have no website, the top 10 by reviews): answer them with
 `scripts/leads.py`, which works in code and prints only counts and a path. `python3 scripts/leads.py
 <file>` gives the counts (phone, email, website, no website, rated 4.5+, average rating). Add
-`--no-website`, `--has-email`, `--has-phone`, `--min-rating X`, `--min-reviews N`,
+`--no-website`, `--has-email`, `--has-phone`, `--mobile-only`, `--min-rating X`, `--min-reviews N`,
 `--sort rating|reviews` or `--limit N` to save a new file. Add `--open` when the user wants the file opened in their
 spreadsheet app. The kit keeps scraped text out of your context by design. For a narrower list, rerun with the script's filters (`--no-website`, `--min-rating`,
 `--has-email`, `--limit`, `--exclude`), which run in code.
 
-The file keeps **only the 8 lead fields**, the data used to contact and qualify a lead, then the six
+The file keeps **only the 8 lead fields**, the data used to contact and qualify a lead, then the eight
 social columns:
 
 > `title` (name), `phone`, `emails`, `website`, `category`, `address`, `review_rating`, `review_count`,
-> then `instagram`, `facebook`, `linkedin`, `tiktok`, `youtube`, `x` (unless `--no-socials`)
+> then `instagram`, `facebook`, `linkedin`, `tiktok`, `youtube`, `x`, `snapchat`, `whatsapp` (unless `--no-socials`),
+> and `phone_e164`, `phone_type`, `whatsapp_link` with `--whatsapp` or `--country sa`
 
 Multiple emails arrive in one cell, joined by `, `. `--full` keeps every raw column and `--fields`
 picks some:
@@ -145,9 +159,10 @@ picks some:
 `price_range`, `status`, `input_id`, `complete_address`, `reservations`, `order_online`, `menu`,
 `owner`, `about`, `descriptions`, `user_reviews`, `user_reviews_extended`.
 
-### Social profiles: on by default (Instagram, Facebook, LinkedIn, TikTok, YouTube, X)
+### Social profiles: on by default (Instagram, Facebook, LinkedIn, TikTok, YouTube, X, Snapchat, WhatsApp)
 Google Maps has no social links, so socials are an enrichment step: the script visits each business
-`website` and regexes out its Instagram, Facebook, LinkedIn, TikTok, YouTube and X URLs. They are on
+`website` and regexes out its Instagram, Facebook, LinkedIn, TikTok, YouTube, X and Snapchat URLs and its WhatsApp
+chat number (as a `wa.me` link). They are on
 by default and the user turns them off with `--no-socials` (`--socials` is still accepted for old
 commands but is not needed). Do not fetch the websites yourself.
 
@@ -196,7 +211,7 @@ images, reservations, order_online, menu, owner, complete_address, credit_cards_
 user_reviews, user_reviews_extended, emails`, then `categories` (every category of the place). The
 engine fills the name, categories, address and its parts (`complete_address`), phone, website, rating,
 coordinates, `plus_code` (computed from them), IDs, open state, timezone, description, `reservations`,
-`order_online` and the accessibility group of `about`. A job with `socials` adds the six social
+`order_online` and the accessibility group of `about`. A job with `socials` adds the eight social
 columns, and one with `verify_emails` adds `email_host`; otherwise the columns are exactly these.
 
 `review_count`, `open_hours` (the week) and `reviews_link` are filled when Google sends them: the

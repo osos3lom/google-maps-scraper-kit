@@ -4,6 +4,8 @@
 # Scrape outputs (may contain personal data — never commit)
 *.csv
 results-*.json
+results-*-outreach.html
+*-outreach.html
 /*.json
 out/
 output/

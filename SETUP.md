@@ -161,7 +161,7 @@ an AI agent that runs it never reads third-party text. In Claude Code, Codex and
 (`scripts/preview_hook.py`) shows you the first 10 rows in the chat, and the agent never receives them.
 Codex and Gemini CLI ask you to trust the project's hook the first time. `scripts/leads.py` answers
 questions about a saved file (counts, filters, sorting) the same way, and `--open` opens the file. The Python CLI also prints the job's progress while it polls, e.g.
-`keyword 2/3, 41 places, 50%`. It also adds the six social columns (`--no-socials` drops them). The full results go to a file. Each `depth` step loads one more batch of about
+`keyword 2/3, 41 places, 50%`. It also adds the eight social columns (`--no-socials` drops them). The full results go to a file. Each `depth` step loads one more batch of about
 20 places, so depth 5 returns up to about 100, near Google's cap of about 120 per search.
 
 **Skip the coordinates.** Pass `--city` and the Python CLI geocodes the city for you:

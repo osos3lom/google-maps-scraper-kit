@@ -29,7 +29,7 @@ COLUMNS = ["input_id", "link", "title", "category", "address", "open_hours", "po
            "order_online", "menu", "owner", "complete_address", "credit_cards_accepted", "about",
            "user_reviews", "user_reviews_extended", "emails"]
 EXTRA = ["categories"]
-SOCIALS = ["instagram", "facebook", "linkedin", "tiktok", "youtube", "x"]  # the names scripts/scrape.py --socials uses
+SOCIALS = ["instagram", "facebook", "linkedin", "tiktok", "youtube", "x", "snapchat", "whatsapp"]  # the names scripts/scrape.py --socials uses
 LEAD = ["title", "phone", "emails", "website", "category", "address", "review_rating", "review_count"]  # scrape.py's too
 RENAME = {"open_state": "status", "description": "descriptions"}  # details.FIELDS name -> CSV column
 
@@ -903,18 +903,32 @@ TOKEN = re.compile(r"[0-9a-f]{16,}")
 CATEGORY_STOP = {"store", "shop", "service", "services", "company", "center", "centre", "agency",
                  "office", "business", "and", "the", "for", "with"}
 TAG_RE = re.compile(r"<(script|style)\b[^>]{0,1000}>.{0,200000}?</\1>|<[^>]{0,2000}>", re.I | re.S)
+# Arabic-Indic and Eastern Arabic digits read as ASCII, alef forms as plain alef, and common trades
+# also by their Arabic word: the same tables as scripts/scrape.py (a test checks).
+DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "0123456789" * 2)
+ALEF = str.maketrans("أإآ", "ااا")
+CATEGORY_AR = {
+    "real": "عقار", "estate": "عقار", "property": "عقار", "realtor": "عقار", "dental": "اسنان",
+    "dentist": "اسنان", "orthodontist": "تقويم", "clinic": "عياد", "hospital": "مستشفى", "pharmacy": "صيدلي",
+    "restaurant": "مطعم", "cafe": "مقهى", "coffee": "قهو", "bakery": "مخبز", "salon": "صالون",
+    "beauty": "تجميل", "perfume": "عطور", "car": "سيار", "auto": "سيار", "lawyer": "محام", "law": "محام",
+    "attorney": "محام", "contractor": "مقاول", "construction": "مقاول", "furniture": "اثاث", "hotel": "فندق",
+    "travel": "سفر", "jewelry": "مجوهرات", "school": "مدرس", "accounting": "محاسب", "accountant": "محاسب",
+    "insurance": "تامين", "laundry": "مغسل", "optician": "نظارات", "pharmacist": "صيدلي",
+}
 
 
 def owns_site(page, row):
     """False only when the homepage plainly belongs to someone else; True when unsure (no page, under
     200 characters of text, or a row with neither a phone nor a category)."""
-    page = (page or "")[:400_000]
-    text = " ".join(html.unescape(TAG_RE.sub(" ", page)).split()).lower()
+    page = (page or "")[:400_000].translate(DIGITS)
+    text = " ".join(html.unescape(TAG_RE.sub(" ", page)).split()).lower().translate(ALEF)
     if len(text) < 200:
         return True
-    digits = re.sub(r"\D", "", row.get("phone") or "")
-    stems = {w[:4] for w in re.findall(r"[^\W\d_]{4,}", (row.get("category") or "").lower())
-             if w not in CATEGORY_STOP}
+    digits = re.sub(r"\D", "", (row.get("phone") or "").translate(DIGITS))
+    category = (row.get("category") or "").lower()
+    stems = {w[:4] for w in re.findall(r"[^\W\d_]{4,}", category) if w not in CATEGORY_STOP}
+    stems |= {CATEGORY_AR[w] for w in re.findall(r"[^\W\d_]+", category) if w in CATEGORY_AR}
     if len(digits) < 7 and not stems:
         return True
     return (len(digits) >= 7 and digits[-7:] in re.sub(r"\D", "", page)) or any(s in text for s in stems)
@@ -941,6 +955,10 @@ SOCIAL_RE = {
     "tiktok":    re.compile(r"https?://(?:www\.)?tiktok\.com/@([A-Za-z0-9_.]+)", re.I),
     "youtube":   re.compile(r"https?://(?:www\.)?youtube\.com/(?:@|channel/|c/|user/)([A-Za-z0-9_.\-]+)", re.I),
     "x":         re.compile(r"https?://(?:www\.)?(?:twitter|x)\.com/([A-Za-z0-9_]{1,15})\b", re.I),
+    "snapchat":  re.compile(r"https?://(?:www\.|story\.)?snapchat\.com/(?:add/|@|s/)([A-Za-z0-9_.\-]{3,15})", re.I),
+    # A chat link's number: wa.me/966…, api.whatsapp.com/send?phone=…, whatsapp://send?phone=… (kept as wa.me)
+    "whatsapp":  re.compile(r"(?:https?://(?:wa\.me/|(?:api|web)\.whatsapp\.com/send/?\?(?:[^\"'\s<>]{0,200}?&(?:amp;)?)?phone=)"
+                            r"|whatsapp://send/?\?(?:[^\"'\s<>]{0,200}?&(?:amp;)?)?phone=)(?:\+|%2B)?(\d{8,15})", re.I),
 }
 SKIP_HANDLE = {"", "home", "pages", "people", "help", "about", "policies", "policy", "legal", "tos", "privacy",
                "settings", "sharer", "tr", "profile.php", "plugins", "dialog", "intent", "login", "share.php",
@@ -1134,7 +1152,7 @@ def find_socials(text):
             h = m.group(1).lower()
             if h in SKIP_HANDLE or (net == "facebook" and (h.isdigit() or len(h) < 3)):
                 continue
-            out[net] = m.group(0).rstrip("\"'/").replace("\\", "")
+            out[net] = f"https://wa.me/{h}" if net == "whatsapp" else m.group(0).rstrip("\"'/").replace("\\", "")
             break
     return out
 

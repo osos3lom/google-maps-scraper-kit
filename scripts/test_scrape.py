@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline tests for scripts/scrape.py (standard library only, no network).
 Run: python3 scripts/test_scrape.py"""
-import csv, importlib.util, io, json, os, pathlib, socket, sys, tempfile, threading, time, unittest
+import csv, importlib.util, io, json, os, pathlib, socket, sys, tempfile, threading, time, unittest, urllib.parse
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
@@ -379,7 +379,9 @@ class TechSignals(unittest.TestCase):
                 "<script>gtag('config','AW-123456789')</script>")
         self.assertEqual(scrape._find_tech(html), {"fb_pixel": "yes", "google_ads_tag": "yes",
                          "analytics": "yes", "bing_ads": "no", "linkedin_insight": "no",
-                         "tiktok_pixel": "no", "cms": "wordpress", "mobile_friendly": "yes"})
+                         "tiktok_pixel": "no", "snap_pixel": "no", "cms": "wordpress", "mobile_friendly": "yes"})
+        snap = '<script src="https://sc-static.net/scevent.min.js"></script><script>snaptr("init","x")</script>'
+        self.assertEqual(scrape._find_tech(snap)["snap_pixel"], "yes")
         more = '<script src="https://bat.bing.com/bat.js"></script><script>ttq.load("X"); _linkedin_partner_id="1"</script>'
         self.assertEqual({k: v for k, v in scrape._find_tech(more).items() if v == "yes"},
                          {"bing_ads": "yes", "linkedin_insight": "yes", "tiktok_pixel": "yes"})
@@ -392,6 +394,19 @@ class TechSignals(unittest.TestCase):
                          ("https://www.tiktok.com/@acme.shop", "https://youtube.com/@AcmeTV", "https://x.com/acme_inc"))
         self.assertEqual(scrape._find_socials('<a href="https://twitter.com/intent/tweet">no</a>')["x"], "")
 
+    def test_snapchat_and_whatsapp(self):
+        out = scrape._find_socials('<a href="https://www.snapchat.com/add/jed.homes">s</a> '
+                                   '<a href="https://wa.me/966501234567?text=hi">w</a>')
+        self.assertEqual((out["snapchat"], out["whatsapp"]),
+                         ("https://www.snapchat.com/add/jed.homes", "https://wa.me/966501234567"))
+        for link in ("https://api.whatsapp.com/send?phone=966501234567", "https://api.whatsapp.com/send/?text=hi&amp;phone=%2B966501234567",
+                     "whatsapp://send?phone=+966501234567", "https://web.whatsapp.com/send?phone=966501234567"):
+            self.assertEqual(scrape._find_socials(f'<a href="{link}">w</a>')["whatsapp"], "https://wa.me/966501234567", link)
+        for no in ("https://chat.whatsapp.com/AbCdEf123", "https://wa.me/", "https://api.whatsapp.com/send?text=hi"):
+            self.assertEqual(scrape._find_socials(f'<a href="{no}">w</a>')["whatsapp"], "", no)
+        self.assertEqual(scrape._find_socials('<a href="https://story.snapchat.com/@jedhomes">s</a>')["snapchat"],
+                         "https://story.snapchat.com/@jedhomes")
+
     def test_unreachable_site_is_unknown_not_no(self):
         self.assertEqual(set(scrape._find_tech("").values()), {""})
 
@@ -401,6 +416,10 @@ class TechSignals(unittest.TestCase):
         self.assertEqual(scrape.intent_score(hot), 100)
         self.assertEqual(scrape.intent_score({}), 0)
         self.assertEqual(scrape.intent_score({"review_count": "12", "review_rating": "n/a"}), 8)
+        self.assertEqual(scrape.intent_score(dict(hot, snap_pixel="yes")), 100)  # never past 100
+        self.assertEqual(scrape.intent_score({"snap_pixel": "yes"}), 15)
+        for reach in ({"whatsapp": "https://wa.me/966501234567"}, {"whatsapp_link": "https://wa.me/966501234567"}):
+            self.assertEqual(scrape.intent_score(reach), 5, reach)  # a WhatsApp chat counts like an email
 
 
 class EmailCrawl(unittest.TestCase):
@@ -484,6 +503,15 @@ class OwnsSite(unittest.TestCase):
         self.assertTrue(scrape.owns_site(f"<p>{filler} Drain and plumbing repair.</p>", PLUMBER_ROW))
         self.assertTrue(scrape.owns_site(f'<p>{filler}</p><a href="tel:+15128902933">Call</a>', PLUMBER_ROW))
         self.assertTrue(scrape.owns_site(f"<p>{filler} Call 512.890.2933</p>", PLUMBER_ROW))
+
+    def test_arabic_site_keeps_the_site(self):
+        # An Arabic homepage: its phone in Arabic-Indic digits, its trade in Arabic, the category in English.
+        row = {"phone": "012 234 5678", "category": "Real estate agency"}
+        filler = "<p>" + "مرحبا بكم في موقعنا، نخدم عملاءنا في جدة بأفضل الأسعار وأسرع الخدمات. " * 5 + "</p>"
+        self.assertTrue(scrape.owns_site(filler + "<p>اتصل بنا ٠١٢ ٢٣٤ ٥٦٧٨</p>", row))
+        self.assertTrue(scrape.owns_site(filler + "<p>شركة الأفق العقارية</p>", row))
+        self.assertTrue(scrape.owns_site(filler + "<p>عيادة إسنان</p>", {"phone": "", "category": "Dental clinic"}))
+        self.assertFalse(scrape.owns_site(filler, row))  # neither the phone nor the trade: still turned down
 
     def test_unsure_keeps_the_site(self):
         self.assertTrue(scrape.owns_site("", PLUMBER_ROW))
@@ -651,7 +679,16 @@ class SocialWebsite(unittest.TestCase):
         render.assert_not_called()
         self.assertEqual(rows[0]["facebook"], "https://www.facebook.com/joespizza")
 
+    def test_whatsapp_website_fills_the_column(self):
+        rows = [{"website": "https://wa.me/966501234567", "emails": ""}]
+        with mock.patch.object(scrape, "_fetch_cached") as fetch:
+            scrape.enrich_sites(rows, scrape._find_socials, scrape.SOCIAL_FIELDS, "socials")
+        fetch.assert_not_called()
+        self.assertEqual(rows[0]["whatsapp"], "https://wa.me/966501234567")
+
     def test_is_social(self):
+        for u in ("https://wa.me/966501234567", "https://api.whatsapp.com/send?phone=1", "snapchat.com/add/x"):
+            self.assertTrue(scrape.is_social(u), u)
         for u in ("https://www.facebook.com/x", "m.facebook.com/x", "instagram.com/x", "https://www.linkedin.com/company/x"):
             self.assertTrue(scrape.is_social(u), u)
         for u in ("facebook.com.evil.biz", "https://notfacebook.com", "https://joespizza.com/facebook.com", "", None):
@@ -896,13 +933,13 @@ class NothingLeft(unittest.TestCase):
 
 class Filters(unittest.TestCase):
     def test_keep_row(self):
-        a = mock.Mock(min_rating=4.5, min_reviews=10, no_website=False, has_phone=True)
+        a = mock.Mock(min_rating=4.5, min_reviews=10, no_website=False, has_phone=True, mobile_only=False)
         self.assertTrue(scrape.keep_row({"review_rating": "4.6", "review_count": "1,204", "phone": "+1"}, a))
         self.assertFalse(scrape.keep_row({"review_rating": "4.4", "review_count": "50", "phone": "+1"}, a))
         self.assertFalse(scrape.keep_row({"review_rating": "4.9", "review_count": "9", "phone": "+1"}, a))
         self.assertFalse(scrape.keep_row({"review_rating": "4.9", "review_count": "99", "phone": ""}, a))
         self.assertFalse(scrape.keep_row({"review_rating": "", "review_count": "99", "phone": "+1"}, a))  # unrated
-        nw = mock.Mock(min_rating=None, min_reviews=None, no_website=True, has_phone=False)
+        nw = mock.Mock(min_rating=None, min_reviews=None, no_website=True, has_phone=False, mobile_only=False)
         self.assertTrue(scrape.keep_row({"website": ""}, nw))
         self.assertFalse(scrape.keep_row({"website": "http://x.com"}, nw))
 
@@ -1017,11 +1054,144 @@ class SocialsByDefault(unittest.TestCase):
     def test_on_unless_turned_off(self):
         called, header = self.scrape_with()
         self.assertTrue(called)
-        self.assertEqual(header[-6:], scrape.SOCIAL_FIELDS)
+        self.assertEqual(header[-len(scrape.SOCIAL_FIELDS):], scrape.SOCIAL_FIELDS)
         self.assertEqual(self.scrape_with("--socials"), (called, header))  # the old opt-in still works
         called, header = self.scrape_with("--no-socials")
         self.assertFalse(called)
         self.assertNotIn("instagram", header)
+
+
+class SaudiPhones(unittest.TestCase):
+    def test_types(self):
+        cases = {"050 123 4567": ("+966501234567", "mobile"), "+966 55 123 4567": ("+966551234567", "mobile"),
+                 "00966501234567": ("+966501234567", "mobile"), "966501234567": ("+966501234567", "mobile"),
+                 "٠٥٠ ١٢٣ ٤٥٦٧": ("+966501234567", "mobile"), "012 234 5678": ("+966122345678", "landline"),
+                 "+966 11 234 5678": ("+966112345678", "landline"), "9200 12345": ("", "unified"),
+                 "800 123 4567": ("", "tollfree"), "+1 512-890-2933": ("+15128902933", ""),
+                 "12345": ("", "other"), "": ("", ""), None: ("", "")}
+        for phone, want in cases.items():
+            self.assertEqual(scrape.sa_phone(phone), want, phone)
+
+    def test_link_only_for_mobiles(self):
+        rows = [{"phone": "050 123 4567"}, {"phone": "012 234 5678"}, {"phone": ""}]
+        scrape.add_phone_info(rows)
+        self.assertEqual([r["whatsapp_link"] for r in rows], ["https://wa.me/966501234567", "", ""])
+        self.assertEqual([r["phone_type"] for r in rows], ["mobile", "landline", ""])
+
+    def scrape_with(self, *extra):
+        out = os.path.join(tempfile.mkdtemp(), "leads.csv")
+        rows = [dict(_row("A"), phone="050 123 4567"), dict(_row("B"), phone="012 234 5678")]
+        with mock.patch.object(scrape, "req", return_value=(200, b"null")), \
+             mock.patch.object(scrape, "run_job", return_value=("job-1", rows)), \
+             mock.patch.object(sys, "argv", ["scrape.py", "x", "1", "2", "--no-email", "--no-socials", *extra, "--out", out]), \
+             redirect_stdout(io.StringIO()):
+            scrape.main()
+        with open(out, newline="", encoding="utf-8-sig") as f:
+            return list(csv.DictReader(f))
+
+    def test_columns_on_with_country_sa_or_flag(self):
+        self.assertNotIn("phone_type", self.scrape_with()[0])
+        for extra in (("--country", "sa"), ("--whatsapp",)):
+            rows = self.scrape_with(*extra)
+            self.assertEqual([r["whatsapp_link"] for r in rows], ["https://wa.me/966501234567", ""], extra)
+            self.assertEqual(rows[0]["phone_e164"], "+966501234567")  # not quoted as a formula
+        self.assertNotIn("phone_type", self.scrape_with("--country", "sa", "--no-whatsapp")[0])
+
+    def test_mobile_only(self):
+        rows = self.scrape_with("--mobile-only")
+        self.assertEqual([r["phone_type"] for r in rows], ["mobile"])
+
+
+class SaudiOutreach(unittest.TestCase):
+    def test_whatsapp_text_prefills_the_link(self):
+        rows = [{"phone": "050 123 4567", "title": "Horizon Realty", "title_ar": "الأفق للعقار"},
+                {"phone": "050 765 4321", "title": "Sea & Co"}, {"phone": "012 234 5678", "title": "Office"}]
+        scrape.add_phone_info(rows, "مرحبا {name}")
+        self.assertEqual(rows[0]["whatsapp_link"], "https://wa.me/966501234567?text="
+                         + urllib.parse.quote("مرحبا الأفق للعقار", safe=""))  # the Arabic name when there is one
+        self.assertEqual(urllib.parse.unquote(rows[1]["whatsapp_link"].split("?text=")[1]), "مرحبا Sea & Co")
+        self.assertEqual(rows[2]["whatsapp_link"], "")
+        scrape.add_phone_info(rows)
+        self.assertEqual(rows[0]["whatsapp_link"], "https://wa.me/966501234567")  # no template, no text
+
+    def test_arabic_names_matched_on_place_id(self):
+        rows = [{"place_id": "p1", "title": "Horizon"}, {"place_id": "p2", "title": "Sea"}, {"title": "No id"}]
+        a = mock.Mock(lang="en")
+        with mock.patch.object(scrape, "scrape_place", return_value=("j", [{"place_id": "p1", "title": "الأفق"}], 0, 0)) as sp, \
+             redirect_stdout(io.StringIO()) as out:
+            scrape.add_arabic_names(a, {"lang": "en"}, ["Jeddah"], ["k"], rows)
+        self.assertEqual(sp.call_args[0][1]["lang"], "ar")
+        self.assertEqual([r["title_ar"] for r in rows], ["الأفق", "", ""])
+        self.assertIn("Arabic names for 1/3 businesses (1 in Arabic script)", out.getvalue())
+        self.assertNotIn("الأفق", out.getvalue())  # counts only, never a scraped name
+
+    def test_arabic_names_survive_a_block(self):
+        rows = [{"place_id": "p1", "title": "Horizon"}]
+        blocked = scrape.Blocked("✗ blocked", "j", [{"place_id": "p1", "title": "الأفق"}])
+        with mock.patch.object(scrape, "scrape_place", side_effect=blocked) as sp, redirect_stdout(io.StringIO()):
+            scrape.add_arabic_names(mock.Mock(lang="en"), {}, ["Jeddah", "Riyadh"], ["k"], rows)
+        self.assertEqual((sp.call_count, rows[0]["title_ar"]), (1, "الأفق"))  # stops at the block
+        scrape.WARNINGS.clear()
+
+    def test_arabic_run_copies_the_title(self):
+        rows = [{"place_id": "p1", "title": "الأفق"}]
+        with mock.patch.object(scrape, "scrape_place") as sp:
+            scrape.add_arabic_names(mock.Mock(lang="ar"), {}, [None], ["k"], rows)
+        sp.assert_not_called()
+        self.assertEqual(rows[0]["title_ar"], "الأفق")
+
+    def test_outreach_page_escapes_and_drops_unsafe_links(self):
+        rows = [{"title": "<script>alert(1)</script>", "phone": "012 234 5678", "instagram": "javascript:alert(1)",
+                 "website": "javascript:alert(1)", "category": "Real estate agency"},
+                {"title": "Horizon", "title_ar": "الأفق", "whatsapp_link": "https://wa.me/966501234567?text=hi%20there",
+                 "instagram": "https://instagram.com/horizon", "snapchat": "https://www.snapchat.com/add/horizon",
+                 "website": "https://horizon.example", "review_rating": "4.8", "review_count": "12",
+                 "link": "https://www.google.com/maps/place/x\"onmouseover=\"alert(1)"}]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "o.html")
+            self.assertEqual(scrape.write_outreach(path, rows), 1)
+            with open(path, encoding="utf-8") as f:
+                page = f.read()
+        self.assertNotIn("<script", page)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertNotIn("javascript:", page)
+        self.assertNotIn("onmouseover", page)
+        self.assertNotIn("google.com/maps", page)  # a map link of the wrong shape is dropped
+        self.assertIn('href="tel:0122345678">Call', page)  # without --whatsapp: the number as Google lists it
+        self.assertIn('href="https://wa.me/966501234567?text=hi%20there"', page)
+        self.assertIn('href="https://www.snapchat.com/add/horizon"', page)
+        self.assertLess(page.index("الأفق"), page.index("&lt;script&gt;"))  # WhatsApp chats first
+        self.assertIn("default-src 'none'", page)
+
+    def test_cli_writes_arabic_names_and_the_page(self):
+        en = [dict(_row("A"), phone="050 123 4567"), dict(_row("B"), phone="012 234 5678")]
+        ar = [dict(_row("A"), title="الأفق")]
+        def job(body):
+            return ("job-1", [dict(r) for r in (ar if body["lang"] == "ar" else en)])
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "leads.csv")
+            with mock.patch.object(scrape, "req", return_value=(200, b"null")), \
+                 mock.patch.object(scrape, "run_job", side_effect=job), \
+                 mock.patch.object(sys, "argv", ["scrape.py", "x", "1", "2", "--no-email", "--no-socials", "--country", "sa",
+                                                 "--arabic-names", "--outreach", "--whatsapp-text", "hi {name}", "--out", out]), \
+                 redirect_stdout(io.StringIO()) as text:
+                scrape.main()
+            with open(out, newline="", encoding="utf-8-sig") as f:
+                got = list(csv.DictReader(f))
+            self.assertTrue(os.path.exists(os.path.join(d, "leads-outreach.html")))
+        self.assertEqual(list(got[0])[:2], ["title", "title_ar"])
+        self.assertEqual([r["title_ar"] for r in got], ["الأفق", ""])
+        self.assertEqual(got[0]["whatsapp_link"], "https://wa.me/966501234567?text=" + urllib.parse.quote("hi الأفق", safe=""))
+        self.assertIn("outreach page →", text.getvalue())
+        self.assertNotIn("الأفق", text.getvalue())
+
+    def test_saudi_presets(self):
+        kit = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(kit, "engine", "presets", "business-types.json"), encoding="utf-8") as f:
+            types = json.load(f)
+        self.assertEqual(len(types), len(set(types)))
+        for t in ("Abaya Shops", "Oud Shops", "Women's Salons", "Real Estate Agencies"):
+            self.assertIn(t, types)
 
 
 class RegexSpeed(unittest.TestCase):
@@ -1596,6 +1766,35 @@ class LeadsTool(unittest.TestCase):
         self.assertIn("saved →", text)
         for name in ("Biz A", "Biz B", "Biz C", "b@b.com", "+1 1"):
             self.assertNotIn(name, text)
+
+    def test_saudi_counts_and_outreach_page(self):
+        spec = importlib.util.spec_from_file_location(
+            "leads", os.path.join(os.path.dirname(os.path.abspath(__file__)), "leads.py"))
+        leads = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(leads)
+        rows = [{"title": "Biz A", "phone": "050 123 4567", "phone_type": "mobile", "whatsapp_link": "https://wa.me/966501234567",
+                 "instagram": "https://instagram.com/a", "snapchat": "", "whatsapp": "", "review_rating": "4.9"},
+                {"title": "Biz B", "phone": "012 234 5678", "phone_type": "landline", "whatsapp_link": "",
+                 "instagram": "", "snapchat": "https://snapchat.com/add/b", "whatsapp": "", "review_rating": "4.0"}]
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "results-x.csv")
+            with open(src, "w", newline="", encoding="utf-8-sig") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0]))
+                w.writeheader()
+                w.writerows(rows)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                leads.main([src, "--outreach"])
+                leads.main([src, "--mobile-only"])
+            self.assertTrue(os.path.exists(os.path.join(d, "results-x-outreach.html")))
+            with open(os.path.join(d, "results-x-filtered.csv"), encoding="utf-8-sig") as f:
+                self.assertEqual([r["phone_type"] for r in csv.DictReader(f)], ["mobile"])
+        text = buf.getvalue()
+        self.assertIn("mobile 1 · landline 1 · WhatsApp link 1", text)
+        self.assertIn("Instagram 1 · Snapchat 1", text)
+        self.assertIn("outreach page →", text)
+        for value in ("Biz A", "050 123", "instagram.com/a"):
+            self.assertNotIn(value, text)
 
     def test_only_csv_and_json_paths(self):
         """--open hands the file to the OS, so leads.py never takes a script or a dotfile, in or out."""

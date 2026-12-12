@@ -28,7 +28,7 @@
 **A free, open-source Google Maps scraper for lead generation that runs on your own machine.**
 Name a business type and a city. Get back an outreach-ready CSV of business leads from Google Maps
 listings: name, phone number, email, website, category, address, rating and review count, plus
-Instagram, Facebook, LinkedIn, TikTok, YouTube and X links when the site shows them. It works as a
+Instagram, Facebook, LinkedIn, TikTok, YouTube, X, Snapchat and WhatsApp links when the site shows them. It works as a
 Google Maps email extractor by default, `--no-website` finds businesses without a website, and
 `--tech` flags who already pays for Meta or Google ads.
 
@@ -54,7 +54,7 @@ terminal, or let Claude Code, Codex or Cursor drive it for you in plain English.
 | 📦 Scrape many keywords or cities in one job | [Batch jobs](#batch-jobs-and-the-python-cli) |
 | 📋 Know what you get and where it stops | [What you get](#what-you-get) and [Honest limits](#honest-limits) |
 | 🏆 Compare it with gosom, omkarcloud, Apify, Outscraper and chat AIs | [How it compares](#how-it-compares) and [the open-source comparison](docs/best-google-maps-scrapers.md) |
-| 🧑‍🍳 Follow a worked recipe for dentists, roofers or restaurants | [Guides and recipes](docs/README.md) |
+| 🧑‍🍳 Follow a worked recipe for dentists, roofers, restaurants or Saudi WhatsApp leads | [Guides and recipes](docs/README.md) |
 
 <sub>Sponsored by [Swiftproxy](https://www.swiftproxy.net/?ref=googlemapsscraperkit), [RapidProxy](https://www.rapidproxy.io/?ref=kit) and [SerpApi](https://serpapi.com/maps-scraper-kit-github). Paid placements; details [below](#sponsored-by).</sub>
 
@@ -116,7 +116,7 @@ python3 scripts/scrape.py "restaurants in Denver CO" --city "Denver, CO" --deep-
 ### Example output
 
 `results-<short job id>.csv` from the first command above (pass `--out` to name it yourself).
-Illustrative rows. The file also has six social columns after these eight (see below):
+Illustrative rows. The file also has eight social columns after these eight (see below):
 
 | title | phone | emails | website | category | address | review_rating | review_count |
 |---|---|---|---|---|---|---|---|
@@ -132,7 +132,7 @@ See [optional setup](SETUP.md#optional-website-rendering-playwright).
 
 The social columns `instagram`, `facebook`, `linkedin`, `tiktok`, `youtube` and `x` come after the eight
 lead fields by default. `--no-socials` drops them. `--tech` adds
-`fb_pixel`, `google_ads_tag`, `analytics`, `bing_ads`, `linkedin_insight`, `tiktok_pixel`, `cms`,
+`fb_pixel`, `google_ads_tag`, `analytics`, `bing_ads`, `linkedin_insight`, `tiktok_pixel`, `snap_pixel`, `cms`,
 `mobile_friendly` and `intent_score`, and sorts the hottest leads first. `--verify-emails` adds
 `email_host`. `--full` keeps every raw column, including coordinates, place IDs, all categories, the
 week's opening hours and whether the place is open now.
@@ -223,12 +223,13 @@ scrapes Google Maps business listings only. It does not scrape social platforms 
 
 | | |
 |---|---|
-| 📇 **8 lead fields by default** | name, phone, email, website, category, address, rating, review count, then the six social columns (`--no-socials` drops them). The engine writes 36 raw columns plus `categories`; `--full` keeps them all. |
+| 📇 **8 lead fields by default** | name, phone, email, website, category, address, rating, review count, then the eight social columns (`--no-socials` drops them). The engine writes 36 raw columns plus `categories`; `--full` keeps them all. |
 | 📧 **Email extraction, on by default** | After the Maps job, the script crawls every business website, 16 at a time: the homepage, then its contact and about pages if the homepage shows no email. It prints your found rate. |
 | 🗺️ **Beyond the 120 cap** | `--grid 3` splits the city into 3 x 3 map tiles, runs them one at a time and dedupes on `place_id`. `--deep-scan` (`!` slower) goes further: any tile that comes back at the cap is split into 4 sub-tiles one zoom level in, so dense districts are searched block by block. |
-| 🔗 **Social enrichment, on by default** | Finds Instagram, Facebook, LinkedIn, TikTok, YouTube and X profiles in code (HTTP + regex), reusing the homepage the email crawl already fetched. Zero AI tokens. `--no-socials` skips it. |
-| 🎯 **Who already advertises** | `--tech` spots a Meta Pixel, Google Ads tag, analytics, Bing Ads, LinkedIn Insight and TikTok pixels on each website, plus its platform (WordPress, Shopify, Wix…) and mobile support, then ranks leads by an `intent_score` from 0 to 100. Zero AI tokens. |
-| 🧹 **Filters** | `--no-website` (businesses that still need a site), `--min-rating`, `--min-reviews`, `--has-phone`, `--has-email`, `--limit`. `--exclude earlier.csv` skips the places you already have, so a weekly re-run returns only new leads. |
+| 🔗 **Social enrichment, on by default** | Finds Instagram, Facebook, LinkedIn, TikTok, YouTube, X and Snapchat profiles and WhatsApp chat links in code (HTTP + regex), reusing the homepage the email crawl already fetched. Zero AI tokens. `--no-socials` skips it. |
+| 🎯 **Who already advertises** | `--tech` spots a Meta Pixel, Google Ads tag, analytics, Bing Ads, LinkedIn Insight, TikTok and Snapchat pixels on each website, plus its platform (WordPress, Shopify, Wix…) and mobile support, then ranks leads by an `intent_score` from 0 to 100. Zero AI tokens. |
+| 💬 **WhatsApp for Saudi leads** | With `--country sa` (or `--whatsapp`), each phone gets `phone_e164`, `phone_type` (mobile, landline, unified, toll-free) and, for a mobile, a `wa.me` click-to-chat link for one-to-one outreach (`--whatsapp-text` pre-fills a message). `--arabic-names` adds each name in Arabic, `--outreach` writes a click-to-chat page, and `--tech` detects the Snapchat pixel. Arabic homepages (Arabic-Indic digits, Arabic trade words) are recognised as the business's own. |
+| 🧹 **Filters** | `--no-website` (businesses that still need a site), `--min-rating`, `--min-reviews`, `--has-phone`, `--mobile-only` (Saudi mobiles), `--has-email`, `--limit`. `--exclude earlier.csv` skips the places you already have, so a weekly re-run returns only new leads. |
 | ✅ **Email checks** | `--verify-emails` looks up each domain's MX record over DNS (no key), drops dead domains and labels the mail host (`google_workspace`, `microsoft_365`, `other`, `none`; blank when the row has no email). |
 | 📍 **Auto-geocoding** | Type a city name. Coordinates are resolved for you via OpenStreetMap. Repeat `--city` to run several cities into one file. |
 | 📦 **Batch jobs** | Many keywords, one job, one CSV. The engine lists a place found by several keywords once. |
@@ -364,7 +365,7 @@ One page per job, with the exact commands. Index: [docs/README.md](docs/README.m
 - [Google Maps scraper without an API key](docs/google-maps-scraper-no-api-key.md)
 - [Scrape Google Maps leads with Claude Code](docs/scrape-google-maps-leads-with-claude-code.md)
 - [Best open-source Google Maps scrapers on GitHub, compared](docs/best-google-maps-scrapers.md)
-- Recipes: [dentists](docs/recipes/dentist-leads.md), [roofing contractors](docs/recipes/roofing-contractor-leads.md), [restaurants](docs/recipes/restaurant-leads.md)
+- Recipes: [dentists](docs/recipes/dentist-leads.md), [roofing contractors](docs/recipes/roofing-contractor-leads.md), [restaurants](docs/recipes/restaurant-leads.md), [Saudi WhatsApp and Instagram leads](docs/recipes/saudi-whatsapp-leads.md)
 
 ---
 

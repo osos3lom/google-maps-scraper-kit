@@ -179,7 +179,7 @@ JOB_PROPS = {
                                                        "drop domains that do not exist, add email_host"},
     "browser_sites": {"type": "boolean", "description": "optional Playwright retry when HTTP finds no email or social links; adds website_fetch_status"},
     "socials": {"type": "boolean", "description": "visit each website's homepage for Instagram, Facebook, LinkedIn, "
-                                                 "TikTok, YouTube and X links"},
+                                                 "TikTok, YouTube, X, Snapchat and WhatsApp links"},
     "reviews_max": {"type": "integer", "description": "0-5 reviews per place from its panel, one page load per place (headless supported)"},
     "proxies": {"type": "array", "items": {"type": "string"},
                 "description": "http(s)://[user:pass@]host:port or socks5://host:port; one per keyword in turn, "
@@ -423,7 +423,7 @@ progress {{ display: block; width: 100%; max-width: 200px; height: 6px; margin-t
     </div>
     <div id="socials-help" class="info-note" popover role="note" aria-label="Social account collection">
       <strong>Social accounts</strong>
-      <p>Finds Instagram, Facebook, LinkedIn, TikTok, YouTube and X profile links on each business website.</p>
+      <p>Finds Instagram, Facebook, LinkedIn, TikTok, YouTube, X, Snapchat and WhatsApp links on each business website.</p>
       <p>Website checks may slow the scrape compared with collecting Maps listings alone. Pages already fetched for emails are reused.</p>
       <p>Turn this option off when you do not need social accounts.</p>
     </div>

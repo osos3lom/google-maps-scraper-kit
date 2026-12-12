@@ -1,0 +1,9 @@
+# Saudi batch keyword list: Arabic and English terms for one trade in one job and one CSV.
+# Google Maps in Saudi Arabia indexes many businesses under their Arabic names, so the Arabic terms
+# find listings the English ones miss. Results are deduped on place_id.
+# Run:  python3 scripts/scrape.py --keywords-file examples/queries.saudi.txt --city "Jeddah, Saudi Arabia" --country sa
+مكاتب عقارية في جدة
+مكتب عقار في جدة
+شركات تطوير عقاري في جدة
+real estate agencies in Jeddah
+property management in Jeddah

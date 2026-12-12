@@ -15,3 +15,4 @@ Short guides for the Google Maps Scraper Kit. Each page covers one task with the
 - [Dentist leads](recipes/dentist-leads.md): for agencies and vendors selling to dental practices.
 - [Roofing contractor leads](recipes/roofing-contractor-leads.md): for anyone selling to roofers and running several search terms in one job.
 - [Restaurant leads](recipes/restaurant-leads.md): for anyone selling to restaurants, cafes and pizza places.
+- [Saudi leads for WhatsApp and Instagram](recipes/saudi-whatsapp-leads.md): for outreach in Saudi Arabia, where businesses answer WhatsApp and Instagram rather than email.

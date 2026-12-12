@@ -31,7 +31,15 @@ def counts(rows):
             f"website {sum(1 for r in rows if r.get('website'))} · "
             f"no website {sum(1 for r in rows if not r.get('website'))} · "
             f"rated 4.5+ {sum(1 for x in rated if x >= 4.5)}")
-    return line + (f" · average rating {sum(rated) / len(rated):.1f}" if rated else "")
+    line += f" · average rating {sum(rated) / len(rated):.1f}" if rated else ""
+    if rows and "phone_type" in rows[0]:  # a Saudi run (--whatsapp or --country sa)
+        line += (f"\n  mobile {sum(1 for r in rows if r.get('phone_type') == 'mobile')} · "
+                 f"landline {sum(1 for r in rows if r.get('phone_type') == 'landline')} · "
+                 f"WhatsApp link {sum(1 for r in rows if r.get('whatsapp_link') or r.get('whatsapp'))}")
+    if rows and "instagram" in rows[0]:
+        line += (f"\n  Instagram {sum(1 for r in rows if r.get('instagram'))} · "
+                 f"Snapchat {sum(1 for r in rows if r.get('snapchat'))}")
+    return line
 
 
 def open_file(path):
@@ -43,6 +51,12 @@ def open_file(path):
         subprocess.run(["xdg-open", path], check=False)
 
 
+def outreach(path, rows):
+    page = os.path.splitext(path)[0] + "-outreach.html"
+    chats = scrape.write_outreach(page, rows)
+    print(f"  outreach page → {os.path.abspath(page)}  ({chats} with a WhatsApp chat; opens in a browser)")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Counts, filters and sorting for a saved results file.")
     ap.add_argument("file")
@@ -51,18 +65,24 @@ def main(argv=None):
     ap.add_argument("--no-website", action="store_true")
     ap.add_argument("--has-phone", action="store_true")
     ap.add_argument("--has-email", action="store_true")
+    ap.add_argument("--mobile-only", action="store_true", help="keep only Saudi mobile numbers (05X, WhatsApp-capable)")
     ap.add_argument("--sort", choices=SORT, help="highest first")
     ap.add_argument("--limit", type=int, metavar="N")
     ap.add_argument("--out", help="output path (default: <file>-filtered.csv)")
     ap.add_argument("--open", action="store_true", help="open the file in the default app (Excel, Numbers…)")
+    ap.add_argument("--outreach", action="store_true",
+                    help="also write <file>-outreach.html, the click-to-chat page, for the rows kept")
     a = ap.parse_args(argv)
     for p in (a.file, a.out):  # read, write and --open only data files: never a script or a dotfile
         if p and os.path.splitext(p)[1].lower() not in (".csv", ".json"):
             sys.exit("✗ leads.py reads and writes .csv or .json files only.")
 
-    rows = load(a.file)
+    rows = scrape.unguard(load(a.file))
     print(f"▶ {os.path.basename(a.file)}\n{counts(rows)}")
-    if not (a.min_rating or a.min_reviews or a.no_website or a.has_phone or a.has_email or a.sort or a.limit):
+    if not (a.min_rating or a.min_reviews or a.no_website or a.has_phone or a.has_email or a.mobile_only
+            or a.sort or a.limit):
+        if a.outreach:
+            outreach(a.file, rows)
         if a.open:
             open_file(a.file)
         return
@@ -78,6 +98,8 @@ def main(argv=None):
         w.writerows([{k: scrape.csv_safe(r.get(k, "")) for k in fields} for r in kept])
     print(f"  kept {len(kept)} of {len(rows)}\n{counts(kept)}")
     print(f"  saved → {os.path.abspath(out)}  (opens in Excel or Google Sheets)")
+    if a.outreach:
+        outreach(out, kept)
     if a.open:
         open_file(out)
 

@@ -35,8 +35,8 @@ On Windows, run the same commands with `py` in place of `python3`. The engine ne
 | `--reviews N` | Adds up to N reviews per place (1-5, no reviewer names) and its star histogram (`user_reviews`, `reviews_per_rating`), one more page load per place, about 2-4 s. Raise `--max-time` for many places. |
 | `--fields` | Comma-separated columns to keep, overriding the lead fields. |
 | `--browser-sites` | Optional Playwright retry for emails and social links when HTTP finds none. Adds `website_fetch_status`; requires [optional setup](../SETUP.md#optional-website-rendering-playwright). |
-| `--no-socials` | Skips the social columns. By default the CSV has `instagram`, `facebook`, `linkedin`, `tiktok`, `youtube` and `x` after the lead fields, found on each website. Reuses the homepage the email crawl fetched. Zero AI tokens. `--socials` is still accepted for old commands but no longer needed. |
-| `--tech` | Adds `fb_pixel`, `google_ads_tag`, `analytics`, `bing_ads`, `linkedin_insight`, `tiktok_pixel` (yes/no, blank if the site did not load), `cms`, `mobile_friendly` and a 0-100 `intent_score`, and sorts by that score. Shares the homepage fetch with the social profiles. Zero AI tokens. |
+| `--no-socials` | Skips the social columns. By default the CSV has `instagram`, `facebook`, `linkedin`, `tiktok`, `youtube`, `x`, `snapchat` and `whatsapp` (a chat link the site publishes, as `wa.me`) after the lead fields, found on each website. Reuses the homepage the email crawl fetched. Zero AI tokens. `--socials` is still accepted for old commands but no longer needed. |
+| `--tech` | Adds `fb_pixel`, `google_ads_tag`, `analytics`, `bing_ads`, `linkedin_insight`, `tiktok_pixel`, `snap_pixel` (yes/no, blank if the site did not load), `cms`, `mobile_friendly` and a 0-100 `intent_score` (an email or a WhatsApp chat counts as reachable), and sorts by that score. Shares the homepage fetch with the social profiles. Zero AI tokens. |
 | `--keyword` | Adds an extra keyword to the same job. Repeatable. |
 | `--lang` | Two-letter language the engine asks Google for, e.g. `pt`, `es`, `de`. Default `en`. Use the market's language so category names come back in it. |
 | `--country` | Two-letter country Google ranks and formats results for, e.g. `us`, `de`, `br`. Default: the country of your IP address. |
@@ -45,6 +45,11 @@ On Windows, run the same commands with `py` in place of `python3`. The engine ne
 | `--min-rating`, `--min-reviews` | Keep rows rated X or higher, or with N or more reviews. Unrated rows drop. `--min-reviews` works headless; if Google omits every count, it is skipped with a warning. |
 | `--no-website` | Keep only businesses without a website: the classic web-design prospect list. |
 | `--has-phone`, `--has-email` | Keep only rows with a phone, or rows where an email was found. |
+| `--mobile-only` | Keep only rows whose phone is a Saudi mobile (05X), the numbers WhatsApp runs on. Implies `--whatsapp`. |
+| `--whatsapp`, `--no-whatsapp` | Add `phone_e164`, `phone_type` (`mobile`, `landline`, `unified`, `tollfree`, `other`) and a `wa.me` `whatsapp_link` for each Saudi mobile, reading numbers without a country code as Saudi. On by default with `--country sa`. |
+| `--whatsapp-text TEXT` | Pre-fill this message in each `wa.me` link; `{name}` becomes the business's name (its Arabic name with `--arabic-names`). Implies `--whatsapp`. |
+| `--arabic-names` | Add `title_ar`, each business's name as Google shows it in Arabic. Runs the same search again with Google in Arabic: twice the time and the Google traffic. |
+| `--outreach` | Also write `<file>-outreach.html`: one card per business with WhatsApp, Instagram, Snapchat, call and map buttons, WhatsApp chats first. The page runs no script and sends nothing. See the [Saudi recipe](recipes/saudi-whatsapp-leads.md). |
 | `--exclude FILE` | Drop places already in an earlier results file (`.csv` or `.json`), repeatable. Matches on `place_id`, `cid`, link, or name plus address, so the lean 8-column CSV works. |
 | `--limit N` | Stop at N rows after filtering. |
 | `--verify-emails` | Checks each email domain's MX record over DNS (dns.google, no key). Drops addresses on domains that do not exist and adds `email_host`: `google_workspace`, `microsoft_365`, `other` or `none` (blank when the row has no email). |

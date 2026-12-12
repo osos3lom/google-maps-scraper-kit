@@ -458,6 +458,10 @@ SOCIAL_RE = {
     "tiktok":    re.compile(r"https?://(?:www\.)?tiktok\.com/@([A-Za-z0-9_.]+)", re.I),
     "youtube":   re.compile(r"https?://(?:www\.)?youtube\.com/(?:@|channel/|c/|user/)([A-Za-z0-9_.\-]+)", re.I),
     "x":         re.compile(r"https?://(?:www\.)?(?:twitter|x)\.com/([A-Za-z0-9_]{1,15})\b", re.I),
+    "snapchat":  re.compile(r"https?://(?:www\.|story\.)?snapchat\.com/(?:add/|@|s/)([A-Za-z0-9_.\-]{3,15})", re.I),
+    # A chat link's number: wa.me/966…, api.whatsapp.com/send?phone=…, whatsapp://send?phone=… (kept as wa.me)
+    "whatsapp":  re.compile(r"(?:https?://(?:wa\.me/|(?:api|web)\.whatsapp\.com/send/?\?(?:[^\"'\s<>]{0,200}?&(?:amp;)?)?phone=)"
+                            r"|whatsapp://send/?\?(?:[^\"'\s<>]{0,200}?&(?:amp;)?)?phone=)(?:\+|%2B)?(\d{8,15})", re.I),
 }
 SOCIAL_FIELDS = list(SOCIAL_RE)
 _SKIP_HANDLE = {"", "home", "pages", "people", "help", "about", "policies", "policy",
@@ -686,7 +690,7 @@ def _set_fetch_status(r, status):
 
 
 _SOCIAL_HOSTS = ("facebook.com", "fb.com", "fb.me", "instagram.com", "instagr.am", "linkedin.com", "lnkd.in",
-                 "x.com", "twitter.com", "tiktok.com", "youtube.com", "yelp.com")
+                 "x.com", "twitter.com", "tiktok.com", "youtube.com", "yelp.com", "snapchat.com", "wa.me", "whatsapp.com")
 
 def is_social(url):
     """True when the "website" is a social or review profile, not the business's own site: nothing
@@ -703,7 +707,7 @@ def _find_socials(html):
                 continue
             if plat == "facebook" and (h.isdigit() or len(h) < 3):  # skip junk like /2008
                 continue
-            out[plat] = m.group(0).rstrip('"\'/').replace("\\", "")
+            out[plat] = f"https://wa.me/{h}" if plat == "whatsapp" else m.group(0).rstrip('"\'/').replace("\\", "")
             break
     return out
 
@@ -714,6 +718,20 @@ def _find_socials(html):
 _CATEGORY_STOP = {"store", "shop", "service", "services", "company", "center", "centre", "agency",
                   "office", "business", "and", "the", "for", "with"}
 _TAG_RE = re.compile(r"<(script|style)\b[^>]{0,1000}>.{0,200000}?</\1>|<[^>]{0,2000}>", re.I | re.S)
+# Arabic sites write phones in Arabic-Indic (٠-٩) or Eastern Arabic (۰-۹) digits, and their text is
+# Arabic while Google names the category in English (lang en). So digits are compared as ASCII, alef
+# forms as plain alef, and a common trade also matches its Arabic word (a substring: عقار finds العقارية).
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "0123456789" * 2)
+_ALEF = str.maketrans("أإآ", "ااا")
+_CATEGORY_AR = {
+    "real": "عقار", "estate": "عقار", "property": "عقار", "realtor": "عقار", "dental": "اسنان",
+    "dentist": "اسنان", "orthodontist": "تقويم", "clinic": "عياد", "hospital": "مستشفى", "pharmacy": "صيدلي",
+    "restaurant": "مطعم", "cafe": "مقهى", "coffee": "قهو", "bakery": "مخبز", "salon": "صالون",
+    "beauty": "تجميل", "perfume": "عطور", "car": "سيار", "auto": "سيار", "lawyer": "محام", "law": "محام",
+    "attorney": "محام", "contractor": "مقاول", "construction": "مقاول", "furniture": "اثاث", "hotel": "فندق",
+    "travel": "سفر", "jewelry": "مجوهرات", "school": "مدرس", "accounting": "محاسب", "accountant": "محاسب",
+    "insurance": "تامين", "laundry": "مغسل", "optician": "نظارات", "pharmacist": "صيدلي",
+}
 _NOT_THEIRS = set()  # websites owns_site() turned down in this run, for the summary line
 _PAGE_SOCIALS = {}  # contact/about page URL -> its social links, read once by the email crawl (small: no HTML kept)
 
@@ -721,13 +739,14 @@ def owns_site(html, row):
     """False only when the homepage plainly belongs to someone else (see above). True when unsure: no
     page, a page with under 200 characters of text (built by script, or a bot check), or a row with
     neither a phone nor a category."""
-    page = (html or "")[:400_000]
-    text = " ".join(_html.unescape(_TAG_RE.sub(" ", page)).split()).lower()
+    page = (html or "")[:400_000].translate(_DIGITS)
+    text = " ".join(_html.unescape(_TAG_RE.sub(" ", page)).split()).lower().translate(_ALEF)
     if len(text) < 200:
         return True
-    digits = re.sub(r"\D", "", row.get("phone") or "")
-    stems = {w[:4] for w in re.findall(r"[^\W\d_]{4,}", (row.get("category") or "").lower())
-             if w not in _CATEGORY_STOP}
+    digits = re.sub(r"\D", "", (row.get("phone") or "").translate(_DIGITS))
+    category = (row.get("category") or "").lower()
+    stems = {w[:4] for w in re.findall(r"[^\W\d_]{4,}", category) if w not in _CATEGORY_STOP}
+    stems |= {_CATEGORY_AR[w] for w in re.findall(r"[^\W\d_]+", category) if w in _CATEGORY_AR}
     if len(digits) < 7 and not stems:
         return True
     return (len(digits) >= 7 and digits[-7:] in re.sub(r"\D", "", page)) or any(s in text for s in stems)
@@ -802,6 +821,7 @@ TECH_RE = {
     "bing_ads":       re.compile(r"bat\.bing\.com|window\.uetq", re.I),
     "linkedin_insight": re.compile(r"snap\.licdn\.com|_linkedin_partner_id", re.I),
     "tiktok_pixel":   re.compile(r"analytics\.tiktok\.com|ttq\.load\(", re.I),
+    "snap_pixel":     re.compile(r"sc-static\.net/scevent|snaptr\(", re.I),  # Snapchat ads, big in the Gulf
 }
 CMS_RE = [
     ("wordpress",   re.compile(r"/wp-content/|/wp-includes/", re.I)),
@@ -831,15 +851,17 @@ def _num(v, kind=float):
         return 0
 
 def intent_score(r):
-    """0-100 "already spends on marketing" score: ad pixels dominate, an established, reachable
-    business adds a little. A heuristic, adapted from OpenLeadFinder without its live ad checks."""
+    """0-100 "already spends on marketing" score: ad pixels dominate (Meta, Google Ads, then Snapchat),
+    an established, reachable business adds a little. Reachable means an email or a WhatsApp chat,
+    since a Saudi business answers WhatsApp far more than email. A heuristic, adapted from
+    OpenLeadFinder without its live ad checks."""
     s = 35 * (r.get("fb_pixel") == "yes") + 25 * (r.get("google_ads_tag") == "yes")
-    s += 10 * (r.get("analytics") == "yes")
+    s += 15 * (r.get("snap_pixel") == "yes") + 10 * (r.get("analytics") == "yes")
     reviews = _num(r.get("review_count"), int)
     s += 15 if reviews >= 50 else 8 if reviews >= 10 else 0
     s += 10 * (_num(r.get("review_rating")) >= 4.0)
-    s += 5 * bool(r.get("emails"))
-    return s
+    s += 5 * bool(r.get("emails") or r.get("whatsapp") or r.get("whatsapp_link"))
+    return min(s, 100)
 
 
 # ── Email crawl: each business website's homepage, then its contact/about pages ──
@@ -1081,13 +1103,162 @@ def verify_emails(rows):
     _each_site([r for r in rows if r.get("emails")], work, "email domains", workers=8)
 
 
+# ── Saudi phone numbers (--whatsapp, on with --country sa): which listing phone can take a WhatsApp chat ──
+PHONE_FIELDS = ["phone_e164", "phone_type", "whatsapp_link"]
+_SA_TYPES = (("mobile", re.compile(r"5\d{8}")), ("landline", re.compile(r"1[1-7]\d{7}")),
+             ("unified", re.compile(r"92\d{7}")), ("tollfree", re.compile(r"800\d{7}")))
+
+def sa_phone(phone):
+    """(E.164 number, type) for a phone as Google lists it, read as Saudi unless it carries another
+    country code: 05X is mobile (the only kind WhatsApp runs on), 01X landline, 92XX unified and 800
+    toll-free. Only mobiles and landlines get a +966 number (the others cannot be dialled from abroad);
+    another country's number keeps its + form and no type; anything else is "other"."""
+    raw = (phone or "").translate(_DIGITS).strip()
+    d = re.sub(r"\D", "", raw)
+    if not d:
+        return "", ""
+    intl = raw.startswith("+") or d.startswith("00")
+    d = d[2:] if d.startswith("00") else d
+    if intl and not d.startswith("966"):
+        return "+" + d, ""
+    n = d[3:] if intl or (d.startswith("966") and len(d) == 12) else d.lstrip("0")
+    kind = next((k for k, rx in _SA_TYPES if rx.fullmatch(n)), "other")
+    return ("+966" + n if kind in ("mobile", "landline") else ""), kind
+
+def chat_text(template, r):
+    """--whatsapp-text with {name} filled in (the Arabic name when there is one), URL-encoded for a
+    wa.me ?text= parameter; "" without a template."""
+    if not template:
+        return ""
+    name = r.get("title_ar") or r.get("title") or ""
+    return urllib.parse.quote(template.replace("{name}", name), safe="")
+
+def with_text(link, template, r):
+    """A wa.me link with the pre-filled message, if there is one."""
+    text = chat_text(template, r)
+    return f"{link}?text={text}" if link and text else link
+
+def add_phone_info(rows, text=None):
+    """phone_e164, phone_type and, for a mobile, a wa.me click-to-chat link (with --whatsapp-text's
+    message pre-filled). A mobile number may still not be on WhatsApp: the link opens a chat if it is,
+    and the kit never checks who is registered or sends anything."""
+    for r in rows:
+        e164, kind = sa_phone(r.get("phone"))
+        link = f"https://wa.me/{e164[1:]}" if kind == "mobile" else ""
+        r.update(phone_e164=e164, phone_type=kind, whatsapp_link=with_text(link, text, r))
+
+
+# ── Arabic business names (--arabic-names): the same search with Google in Arabic, matched on place_id ──
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
+
+def add_arabic_names(a, body, cities, keywords, rows):
+    """title_ar for each row: Google's name for the place when asked in Arabic. One more search per
+    place or tile (twice the Google traffic of the run); a block here keeps the names found so far."""
+    if a.lang == "ar":  # the run was in Arabic already
+        for r in rows:
+            r["title_ar"] = r.get("title", "")
+        return
+    print("▶ Arabic names: the same search again with Google in Arabic (lang ar)…")
+    names = {}
+    for city in cities:
+        try:
+            _, ar_rows, _, _ = scrape_place(a, dict(body, lang="ar"), city, keywords)
+        except Blocked as e:  # more searches would only extend the block: keep what it found and stop
+            print(str(e))
+            WARNINGS.append("Google rate-limited the Arabic-name pass, so some rows have no title_ar.")
+            names.update({r["place_id"]: r.get("title", "") for r in e.rows if r.get("place_id")})
+            break
+        names.update({r["place_id"]: r.get("title", "") for r in ar_rows if r.get("place_id")})
+    for r in rows:
+        r["title_ar"] = names.get(r.get("place_id"), "") if r.get("place_id") else ""
+    found = sum(1 for r in rows if r["title_ar"])
+    arabic = sum(1 for r in rows if _ARABIC.search(r["title_ar"]))
+    print(f"  Arabic names for {found}/{len(rows)} businesses ({arabic} in Arabic script)")
+
+
+
+# ── Outreach page (--outreach): one card per business with its chat, call and profile buttons ──
+# Every value is escaped, and a link is kept only when it is a WhatsApp, Instagram, Snapchat or Google
+# Maps address of the expected shape, a tel: number or an http(s) website. The page runs no script.
+_SAFE_LINK = re.compile(r"https://(?:wa\.me/\d{8,15}(?:\?text=[A-Za-z0-9%._~-]*)?"
+                        r"|(?:www\.)?instagram\.com/[A-Za-z0-9_.]+"
+                        r"|(?:www\.|story\.)?snapchat\.com/(?:add/|@|s/)[A-Za-z0-9_.\-]+"
+                        r"|www\.google\.com/maps/[^\s\"'<>]+)")
+_WEB_LINK = re.compile(r"https?://[^\s\"'<>]{1,500}")
+_OUTREACH_CSS = """
+body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;margin:0;background:#f6f7f9;color:#1b1f24}
+header{padding:20px 16px 8px;max-width:760px;margin:auto}h1{font-size:1.4rem;margin:0 0 4px}
+.note{font-size:.9rem;color:#4a5361;border-inline-start:3px solid #c9a227;padding-inline-start:10px}
+ol{list-style:none;padding:0 16px 32px;max-width:760px;margin:auto}
+li{background:#fff;border:1px solid #dde1e6;border-radius:10px;padding:14px;margin:10px 0}
+.name{font-weight:600;font-size:1.1rem}.alt{color:#4a5361;font-weight:400;font-size:.95rem}
+.meta{color:#4a5361;font-size:.9rem;margin:4px 0 10px}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{display:inline-block;padding:8px 14px;border-radius:999px;text-decoration:none;font-weight:600;
+border:1px solid #c3c9d1;color:#1b1f24;min-height:24px}
+.links a.wa{background:#0b7a3e;border-color:#0b7a3e;color:#fff}
+.links a:focus-visible{outline:3px solid #1d5fd6;outline-offset:2px}
+@media (prefers-color-scheme:dark){body{background:#111418;color:#e8eaed}li{background:#1a1e24;border-color:#2e343c}
+.note,.meta,.alt{color:#aab2bd}.links a{color:#e8eaed;border-color:#3a414a}.links a.wa{color:#fff}}
+"""
+
+def _outreach_links(r, text):
+    """(label, url, css class) for each way to reach the business, unsafe links dropped."""
+    wa = r.get("whatsapp_link") or with_text(r.get("whatsapp", ""), text, r)
+    tel = r.get("phone_e164") or re.sub(r"[^\d+]", "", (r.get("phone") or "").translate(_DIGITS))
+    out = [("WhatsApp", wa, "wa"), ("Instagram", r.get("instagram", ""), ""), ("Snapchat", r.get("snapchat", ""), ""),
+           ("Call", f"tel:{tel}" if re.fullmatch(r"\+?\d{5,15}", tel) else "", ""),
+           ("Website", r.get("website", "") if _WEB_LINK.fullmatch(r.get("website", "") or "") and not is_social(r.get("website")) else "", ""),
+           ("Map", r.get("link", ""), "")]
+    keep = lambda label, u: u.startswith("tel:") if label == "Call" else bool(
+        (_WEB_LINK if label == "Website" else _SAFE_LINK).fullmatch(u or ""))
+    return [(label, u, c) for label, u, c in out if u and keep(label, u)]
+
+def _button(label, href, css):
+    """One link button; a call opens the dialler in place, the rest in a new tab."""
+    cls = f' class="{css}"' if css else ""
+    tab = "" if href.startswith("tel:") else ' target="_blank" rel="noopener noreferrer"'
+    return f'<a{cls} href="{href}"{tab}>{label}</a>'
+
+def write_outreach(path, rows, text=None):
+    """A static click-to-chat page: businesses with a WhatsApp chat first, then the rest, each with its
+    Arabic and English name, category, rating and buttons. Nothing is sent from it: each chat is
+    opened, read and sent by the person using it."""
+    e = lambda v: _html.escape(str(v or ""), quote=True)
+    cards = []
+    for r in sorted(rows, key=lambda r: not (r.get("whatsapp_link") or r.get("whatsapp"))):
+        name, alt = (r.get("title_ar"), r.get("title")) if r.get("title_ar") else (r.get("title"), "")
+        alt = "" if alt == name else alt
+        rating = f"★ {r['review_rating']} ({r.get('review_count') or 0})" if r.get("review_rating") else ""
+        meta = " · ".join(e(v) for v in (r.get("category"), rating, r.get("address")) if v)
+        links = "".join(_button(label, e(u), c) for label, u, c in _outreach_links(r, text))
+        cards.append(f'<li><div class="name" dir="auto">{e(name)}'
+                     + (f' <span class="alt" dir="auto">{e(alt)}</span>' if alt else "")
+                     + f'</div><div class="meta" dir="auto">{meta}</div><div class="links">{links or "No contact link"}</div></li>')
+    chats = sum(1 for r in rows if r.get("whatsapp_link") or r.get("whatsapp"))
+    page = ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
+            '<meta name="referrer" content="no-referrer"><title>Outreach list</title>'
+            f'<style>{_OUTREACH_CSS}</style></head><body><header><h1>Outreach list</h1>'
+            f'<p>{len(rows)} businesses · {chats} with a WhatsApp chat</p>'
+            '<p class="note">Open one chat at a time and write to each business yourself. Do not send bulk '
+            'or automated messages, and stop when someone asks you to: Saudi Arabia\'s Personal Data '
+            'Protection Law and WhatsApp\'s Business Policy both apply.</p></header>'
+            f'<ol>{"".join(cards)}</ol></body></html>')
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(page)
+    return chats
+
+
 def keep_row(r, a):
     """The row filters, minus --has-email (applied after the crawl). A missing rating or review
     count reads as 0, so --min-rating and --min-reviews drop unrated listings."""
     return not ((a.min_rating and _num(r.get("review_rating")) < a.min_rating)
                 or (a.min_reviews and _num(r.get("review_count"), int) < a.min_reviews)
                 or (a.no_website and r.get("website"))
-                or (a.has_phone and not r.get("phone")))
+                or (a.has_phone and not r.get("phone"))
+                or (a.mobile_only and sa_phone(r.get("phone"))[1] != "mobile"))
 
 
 def scrape_place(a, body, city, keywords):
@@ -1219,16 +1390,30 @@ def main():
     ap.add_argument("--full", action="store_true", help="keep ALL raw columns (default: lean lead fields)")
     ap.add_argument("--fields", help="comma-separated columns to keep (overrides the default lead set)")
     ap.add_argument("--no-socials", dest="socials", action="store_false", default=True,
-                    help="skip the social profiles (Instagram, Facebook, LinkedIn, TikTok, YouTube and X links on "
+                    help="skip the social profiles (Instagram, Facebook, LinkedIn, TikTok, YouTube, X, Snapchat and WhatsApp links on "
                          "each website), which are on by default and cost 0 LLM tokens")
     ap.add_argument("--browser-sites", action="store_true",
                     help="retry websites with Playwright when HTTP finds no emails or social links; "
                          "requires requirements-browser.txt and Chrome, adds website_fetch_status")
     ap.add_argument("--socials", dest="socials", action="store_true", help=argparse.SUPPRESS)  # the old opt-in
     ap.add_argument("--tech", action="store_true",
-                    help="also detect Meta Pixel, Google Ads tag, analytics, Bing, LinkedIn and TikTok "
+                    help="also detect Meta Pixel, Google Ads tag, analytics, Bing, LinkedIn, TikTok and Snapchat "
                          "pixels, site platform and mobile support on each website, and sort by an "
                          "intent_score (0 LLM tokens; slower)")
+    ap.add_argument("--whatsapp", dest="whatsapp", action="store_true", default=None,
+                    help="add phone_e164, phone_type (mobile, landline, unified, tollfree, other) and a wa.me "
+                         "whatsapp_link for each Saudi mobile, reading numbers without a country code as "
+                         "Saudi (on by default with --country sa)")
+    ap.add_argument("--no-whatsapp", dest="whatsapp", action="store_false", help="leave those columns out")
+    ap.add_argument("--whatsapp-text", metavar="TEXT",
+                    help="pre-fill this message in each wa.me link; {name} becomes the business's name (its "
+                         "Arabic name with --arabic-names). Implies --whatsapp")
+    ap.add_argument("--arabic-names", action="store_true",
+                    help="add title_ar, each business's name as Google shows it in Arabic: runs the same "
+                         "search once more with Google in Arabic (twice the time and Google traffic)")
+    ap.add_argument("--outreach", action="store_true",
+                    help="also write <file>-outreach.html: one card per business with WhatsApp, Instagram, "
+                         "Snapchat, call and map buttons, for one-to-one outreach from a phone or desktop")
     ap.add_argument("--verify-emails", action="store_true",
                     help="check each email domain's MX record over DNS (dns.google, no key): drops "
                          "addresses on domains that do not exist and adds an email_host column "
@@ -1239,6 +1424,9 @@ def main():
                    help="keep rows with N or more reviews (ignored with a warning if all review counts are missing)")
     f.add_argument("--no-website", action="store_true", help="keep only businesses without a website")
     f.add_argument("--has-phone", action="store_true", help="keep only rows with a phone number")
+    f.add_argument("--mobile-only", action="store_true",
+                   help="keep only rows whose phone is a Saudi mobile (05X), the numbers WhatsApp runs on; "
+                        "implies --whatsapp")
     f.add_argument("--has-email", action="store_true", help="keep only rows where an email was found")
     f.add_argument("--exclude", action="append", metavar="FILE",
                    help="drop places already in this earlier results file (.csv or .json); repeatable")
@@ -1261,6 +1449,10 @@ def main():
         sys.exit(f"✗ --lang must be a 2-letter code (got {a.lang!r}); the engine rejects anything else.")
     if a.country is not None and (len(a.country) != 2 or not a.country.isalpha()):
         sys.exit(f"✗ --country must be a 2-letter code (got {a.country!r}), e.g. us or de.")
+    if a.mobile_only or a.whatsapp_text:
+        a.whatsapp = True
+    elif a.whatsapp is None:  # Saudi numbers are what it reads, so a Saudi run has it by default
+        a.whatsapp = (a.country or "").lower() == "sa"
     if a.depth < 1:
         sys.exit("✗ --depth must be 1 or more.")
     if a.max_time < 1:
@@ -1364,6 +1556,8 @@ def main():
         sys.exit("✗ No job finished; the reason is in the ✗ line above.")
     if failed_places:
         print(f"⚠ Incomplete: {failed_places} of {len(cities)} places returned nothing (see the ✗ lines above).")
+    if a.arabic_names and rows and not blocked:
+        add_arabic_names(a, body, cities, keywords, rows)
     for r in rows:
         r["website"] = clean_website(r.get("website", ""))
     if a.min_reviews and rows and not any(r.get("review_count") for r in rows):
@@ -1378,6 +1572,8 @@ def main():
     if a.limit and not a.has_email:
         rows = rows[:a.limit]
     SALVAGE["rows"] = rows  # Ctrl-C in the crawl below keeps the filtered rows, not the raw ones
+    if a.whatsapp:
+        add_phone_info(rows, a.whatsapp_text)
     if a.full:
         fields = list(rows[0].keys()) if rows else LEAD
     elif a.fields:
@@ -1386,12 +1582,21 @@ def main():
         fields = LEAD
     if a.reviews and not a.full:  # the page loads were paid for: keep what they read
         fields = fields + [c for c in ("reviews_per_rating", "user_reviews") if c not in fields]
+    if a.whatsapp and not a.full:
+        fields = fields + [c for c in PHONE_FIELDS if c not in fields]
+    if a.arabic_names and not a.full and "title_ar" not in fields:  # next to the name it translates
+        i = fields.index("title") + 1 if "title" in fields else len(fields)
+        fields = fields[:i] + ["title_ar"] + fields[i:]
     if before and not rows:
         print(f"⚠ Nothing left: the filters and --exclude dropped all {before} rows. Loosen them and rerun; "
               f"the file below has only a header.")
     else:
         extra = f", then {', '.join(SOCIAL_FIELDS)}" if a.socials and not a.full else ""  # added after the crawl
         print(f"✓ Done — {len(rows)} businesses (fields: {', '.join(fields)}{extra}).")
+    if a.whatsapp and rows:
+        mobiles = sum(1 for r in rows if r.get("phone_type") == "mobile")
+        print(f"  Saudi mobile numbers (wa.me links): {mobiles}/{len(rows)}; "
+              f"landlines {sum(1 for r in rows if r.get('phone_type') == 'landline')}")
     if skipped:
         print(f"⚠ Incomplete: {skipped} of {ncells} tiles or places failed or stopped early, so parts of the "
               f"area are missing. Rerun later.")
@@ -1415,11 +1620,13 @@ def main():
     # Enrichment runs on the raw rows, which always carry the website, whatever --fields keeps.
     if a.socials:
         where = "homepage, then contact and about pages" if a.deep_emails else "homepage only"
-        print(f"▶ Finding socials (Instagram / Facebook / LinkedIn / TikTok / YouTube / X) on each website ({where})…")
+        print(f"▶ Finding socials (Instagram / Facebook / LinkedIn / TikTok / YouTube / X / Snapchat / WhatsApp) on each website ({where})…")
         enrich_sites(rows, _find_socials, SOCIAL_FIELDS, "socials", browser_sites=a.browser_sites, deep=a.deep_emails)
         fields = fields + SOCIAL_FIELDS
         found = sum(1 for r in rows if any(r.get(k) for k in SOCIAL_FIELDS))
-        print(f"  socials found for {found}/{len(rows)} businesses")
+        print(f"  socials found for {found}/{len(rows)} businesses "
+              f"(WhatsApp {sum(1 for r in rows if r.get('whatsapp'))}, Snapchat {sum(1 for r in rows if r.get('snapchat'))}, "
+              f"Instagram {sum(1 for r in rows if r.get('instagram'))})")
 
     if a.browser_sites:
         fields = fields + ["website_fetch_status"]
@@ -1434,7 +1641,8 @@ def main():
         rows.sort(key=lambda r: r["intent_score"], reverse=True)
         fields = fields + TECH_FIELDS + ["intent_score"]
         ads = sum(1 for r in rows if "yes" in (r.get("fb_pixel"), r.get("google_ads_tag")))
-        print(f"  Meta Pixel or Google Ads tag on {ads}/{len(rows)} websites; "
+        snap = sum(1 for r in rows if r.get("snap_pixel") == "yes")
+        print(f"  Meta Pixel or Google Ads tag on {ads}/{len(rows)} websites, Snapchat pixel on {snap}; "
               f"rows sorted by intent_score (highest first)")
     results = [{k: r.get(k, "") for k in fields} for r in rows]
 
@@ -1458,6 +1666,13 @@ def main():
         print(f"⚠ Could not write {out} ({e.strerror}); writing {fallback} instead.")
         out = fallback
         write(out)
+    if a.outreach:
+        page = os.path.splitext(out)[0] + "-outreach.html"
+        try:
+            chats = write_outreach(page, rows, a.whatsapp_text)
+            print(f"  outreach page → {os.path.abspath(page)}  ({chats} with a WhatsApp chat; opens in a browser)")
+        except OSError as e:
+            print(f"⚠ Could not write the outreach page ({e.strerror}).")
     for w in dict.fromkeys(WARNINGS):
         print(f"⚠ {w}")
     # No preview rows: an agent reads this output, and scraped text stays in the file, never in its context.
