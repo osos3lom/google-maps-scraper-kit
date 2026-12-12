@@ -22,3 +22,5 @@ Thumbs.db
 
 # The engine's jobs, results, logs and downloaded Chrome
 .engine/
+# local preview config of the Claude desktop app
+.claude/launch.json
