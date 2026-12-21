@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://*.blob.core.windows.net https://*.actions.githubusercontent.com; img-src data:; frame-src blob: data:; base-uri 'none'; form-action 'none'">
+<title>Google Maps Scraper Kit · run on GitHub Actions</title>
+<!--
+  A static page for the kit's scrape workflow (.github/workflows/scrape.yml). It talks only to the GitHub API,
+  with a fine-grained token you paste here, to start a run and list runs. Results are encrypted on the runner
+  with your RESULTS_PASSWORD secret; this page decrypts them in your browser and sends them nowhere.
+  Served by GitHub Pages (.github/workflows/pages.yml), or opened straight from disk.
+-->
+<style>
+:root { color-scheme: light;
+  --ink: #12161c; --soft: #465063; --faint: #6a7385; --rule: rgb(18 22 28 / .10); --line: rgb(18 22 28 / .14);
+  --go: #0a7a5c; --go-deep: #075e46; --go-tint: rgb(10 122 92 / .12); --ring: #1a66d9; --bad: #b42318; --warn: #8a5a00;
+  --glass: rgb(255 255 255 / .62); --field: rgb(255 255 255 / .82); --edge: rgb(255 255 255 / .9);
+  --lift: 0 1px 2px rgb(16 24 40 / .05), 0 18px 50px -16px rgb(28 40 72 / .28);
+  --blur: blur(26px) saturate(175%);
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "SF Arabic", "Noto Sans Arabic", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 var(--sans); color: var(--ink); min-height: 100vh;
+  background: radial-gradient(1200px 700px at 10% -10%, #d9f1e8 0, transparent 60%),
+              radial-gradient(900px 600px at 100% 0, #dfe8fb 0, transparent 55%), #eef2f6; }
+main { max-width: 980px; margin: 0 auto; padding: 32px 18px 64px; display: grid; gap: 18px; }
+header h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -.01em; }
+header p { margin: 0; color: var(--soft); }
+.glass { background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--edge); border-radius: 22px; box-shadow: var(--lift); padding: 20px 22px; }
+h2 { font-size: 1.05rem; margin: 0 0 12px; display: flex; gap: 10px; align-items: center; }
+h2 .n { width: 24px; height: 24px; border-radius: 50%; background: var(--go-tint); color: var(--go-deep);
+  display: inline-grid; place-items: center; font-size: .8rem; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+label { display: grid; gap: 4px; font-size: .85rem; color: var(--soft); }
+label.wide { grid-column: 1 / -1; }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line);
+  border-radius: 12px; padding: 9px 11px; width: 100%; }
+textarea { min-height: 60px; resize: vertical; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 16px; grid-column: 1 / -1; }
+.checks label { display: flex; gap: 6px; align-items: center; color: var(--ink); font-size: .9rem; }
+.checks input { width: auto; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 9px 18px; cursor: pointer;
+  background: var(--go); color: #fff; }
+button:hover { background: var(--go-deep); }
+button.quiet { background: rgb(18 22 28 / .06); color: var(--ink); }
+button.quiet:hover { background: rgb(18 22 28 / .11); }
+button:disabled { opacity: .5; cursor: default; }
+.note { font-size: .85rem; color: var(--faint); margin: 8px 0 0; }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }
+.ok { color: var(--go-deep); }
+code, .mono { font-family: var(--mono); font-size: .86em; }
+#status { min-height: 1.5em; margin: 10px 0 0; font-size: .9rem; }
+table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+th, td { text-align: start; padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { color: var(--soft); font-weight: 600; position: sticky; top: 0; background: #f7f9fb; }
+.scroll { max-height: 420px; overflow: auto; border-radius: 12px; border: 1px solid var(--rule); background: #fff; margin-top: 10px; }
+.pill { font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: rgb(18 22 28 / .06); white-space: nowrap; }
+.pill.ok { background: var(--go-tint); }
+.pill.bad { background: rgb(180 35 24 / .1); }
+.drop { border: 2px dashed var(--line); border-radius: 16px; padding: 18px; text-align: center; color: var(--soft); cursor: pointer; }
+.drop.over { border-color: var(--go); background: var(--go-tint); }
+.files { display: grid; gap: 10px; margin-top: 12px; }
+.file { background: #fff; border: 1px solid var(--rule); border-radius: 14px; padding: 12px 14px; }
+.file .row { margin-top: 6px; }
+iframe { width: 100%; height: 560px; border: 1px solid var(--rule); border-radius: 12px; background: #fff; margin-top: 10px; }
+details summary { cursor: pointer; color: var(--soft); }
+a { color: var(--ring); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Google Maps Scraper Kit · GitHub Actions</h1>
+    <p>Start a scrape on a GitHub runner, then open its encrypted results here. Nothing leaves your browser except calls to the GitHub API.</p>
+  </header>
+
+  <section class="glass" aria-labelledby="h-setup">
+    <h2 id="h-setup"><span class="n">1</span>Connect your repository</h2>
+    <div class="grid">
+      <label>Repository (owner/name)<input id="repo" placeholder="you/google-maps-scraper-kit" autocomplete="off" spellcheck="false"></label>
+      <label>GitHub token<input id="token" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <div class="row">
+      <span class="checks" style="grid-column:auto;width:auto"><label><input type="checkbox" id="remember"> Remember on this device</label></span>
+      <button class="quiet" id="connect">Connect</button>
+      <button class="quiet" id="forget">Forget token</button>
+    </div>
+    <details class="note">
+      <summary>Which token?</summary>
+      A <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">fine-grained personal access token</a>
+      with <b>Only select repositories</b> set to this repository and one permission: <b>Actions: Read and write</b>.
+      It stays in this tab (or this device, if you tick Remember) and is sent only to <code>api.github.com</code>.
+    </details>
+  </section>
+
+  <section class="glass" aria-labelledby="h-run">
+    <h2 id="h-run"><span class="n">2</span>Start a scrape</h2>
+    <form id="form" class="grid" autocomplete="off">
+      <label class="wide">Search<input id="keyword" required dir="auto" placeholder="real estate agencies in Jeddah"></label>
+      <label>City<input id="city" dir="auto" placeholder="Jeddah, Saudi Arabia"></label>
+      <label>Country (2 letters)<input id="country" value="sa" maxlength="2" pattern="[A-Za-z]{2}"></label>
+      <label>Language (2 letters)<input id="lang" value="en" maxlength="2" pattern="[A-Za-z]{2}"></label>
+      <label>Depth (about 20 places each)
+        <select id="depth"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select></label>
+      <label class="wide"><span>More searches in the same job, separated by <code>;</code></span><input id="extra" dir="auto" placeholder="مكاتب عقار جدة; property managers in Jeddah"></label>
+      <div class="checks">
+        <label><input type="checkbox" data-flag="--outreach" checked> Outreach page</label>
+        <label><input type="checkbox" data-flag="--mobile-only"> Mobile numbers only</label>
+        <label><input type="checkbox" data-flag="--has-phone"> Has a phone</label>
+        <label><input type="checkbox" data-flag="--no-website"> No website</label>
+        <label><input type="checkbox" data-flag="--arabic-names"> Arabic names (2× time)</label>
+        <label><input type="checkbox" data-flag="--no-email"> Skip email crawl (faster)</label>
+        <label><input type="checkbox" data-flag="--tech"> Website tech</label>
+      </div>
+      <label>Min rating<input id="minRating" inputmode="decimal" placeholder="4.0"></label>
+      <label>Grid (N×N tiles, whole city)<select id="grid"><option value="">off</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+      <label>Keep results for<select id="keep"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label>
+      <label class="wide"><span>WhatsApp message (<code>{name}</code> becomes the business name)</span><textarea id="wa" dir="auto"></textarea></label>
+    </form>
+    <div class="row">
+      <button id="run" form="form" type="submit">Run on GitHub Actions</button>
+      <span class="note" id="cost"></span>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="glass" aria-labelledby="h-runs">
+    <h2 id="h-runs"><span class="n">3</span>Runs</h2>
+    <div class="row" style="margin-top:0"><button class="quiet" id="refresh">Refresh</button><span class="note" id="runsNote"></span></div>
+    <div class="scroll" id="runsBox" hidden><table><thead><tr><th>Started</th><th>Search</th><th>Status</th><th>Results</th></tr></thead><tbody id="runs"></tbody></table></div>
+  </section>
+
+  <section class="glass" aria-labelledby="h-open">
+    <h2 id="h-open"><span class="n">4</span>Open results</h2>
+    <div class="grid">
+      <label><span>Results password (your <code>RESULTS_PASSWORD</code> secret)</span><input id="pw" type="password" autocomplete="off"></label>
+    </div>
+    <div class="drop" id="drop" tabindex="0" role="button" style="margin-top:12px">
+      Drop the downloaded <b>leads-….zip</b> (or its <code>.enc</code> files) here, or click to choose.
+      <input type="file" id="pick" accept=".zip,.enc,.csv,.html" multiple hidden>
+    </div>
+    <p class="note">Decrypted in this tab only. Scraped phones and emails are personal data: keep the files private and use them for one-to-one outreach.</p>
+    <div class="files" id="files"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const WORKFLOW = "scrape.yml";
+const ITER = 200000;  // must match scrape.yml's openssl -iter
+let repoInfo = null;
+
+// ── settings ─────────────────────────────────────────────────────────────────
+// Storage can be off (private windows, some file:// pages): then nothing is remembered and the page still works.
+function store(kind) {
+  try { const s = window[kind]; s.getItem("gmsk.repo"); return s; }
+  catch (_) { return { getItem: () => null, setItem() {}, removeItem() {} }; }
+}
+const local = store("localStorage"), session = store("sessionStorage");
+function guessRepo() {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
+  const first = location.pathname.split("/").filter(Boolean)[0];
+  return m && first ? `${m[1]}/${first}` : "";
+}
+$("repo").value = local.getItem("gmsk.repo") || guessRepo();
+$("token").value = session.getItem("gmsk.token") || local.getItem("gmsk.token") || "";
+$("remember").checked = !!local.getItem("gmsk.token");
+
+function saveSettings() {
+  local.setItem("gmsk.repo", $("repo").value.trim());
+  const t = $("token").value.trim();
+  session.setItem("gmsk.token", t);
+  if ($("remember").checked) local.setItem("gmsk.token", t); else local.removeItem("gmsk.token");
+}
+$("forget").onclick = () => { session.removeItem("gmsk.token"); local.removeItem("gmsk.token"); $("token").value = ""; say("Token forgotten."); };
+
+function say(text, cls) { const s = $("status"); s.textContent = text; s.className = cls || ""; }
+
+// ── GitHub API ───────────────────────────────────────────────────────────────
+async function gh(path, opts = {}) {
+  const repo = $("repo").value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Set the repository as owner/name.");
+  const token = $("token").value.trim();
+  if (!token) throw new Error("Paste a GitHub token first.");
+  const r = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+    ...opts,
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`,
+               "X-GitHub-Api-Version": "2022-11-28", ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+  });
+  if (!r.ok) {
+    let msg = `${r.status}`;
+    try { msg += ` ${(await r.json()).message}`; } catch (_) {}
+    if (r.status === 404) msg += " (check the repository name, the token's repository access, and that scrape.yml is on the default branch)";
+    if (r.status === 403) msg += " (the token needs Actions: Read and write)";
+    throw new Error(msg);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+async function connect() {
+  saveSettings();
+  repoInfo = await gh("");
+  say(`Connected to ${repoInfo.full_name} (${repoInfo.private ? "private" : "public: results must be encrypted, set the RESULTS_PASSWORD secret"}).`, "ok");
+  await listRuns();
+}
+$("connect").onclick = () => connect().catch((e) => say(e.message, "bad"));
+
+// ── start a run ──────────────────────────────────────────────────────────────
+function options() {
+  const flags = [...document.querySelectorAll("[data-flag]")].filter((c) => c.checked).map((c) => c.dataset.flag);
+  const rating = $("minRating").value.trim();
+  if (rating) {
+    if (!/^[0-5](\.[0-9])?$/.test(rating)) throw new Error("Min rating is a number from 0 to 5, like 4 or 4.5.");
+    flags.push("--min-rating", rating);
+  }
+  if ($("grid").value) flags.push("--grid", $("grid").value);
+  return flags.join(" ");
+}
+function updateCost() {
+  const depth = +$("depth").value, grid = +($("grid").value || 1);
+  const searches = 1 + $("extra").value.split(";").filter((s) => s.trim()).length;
+  const jobs = grid * grid * searches * (document.querySelector('[data-flag="--arabic-names"]').checked ? 2 : 1);
+  $("cost").textContent = depth >= 5 || jobs > 3
+    ? `Large run (${jobs} search${jobs > 1 ? "es" : ""}, depth ${depth}): it takes longer, and heavy use can get the runner's IP rate-limited by Google; add proxies in the SCRAPER_PROXIES secret.`
+    : "";
+  $("cost").className = "note warn";
+}
+$("form").addEventListener("input", updateCost); updateCost();
+
+$("form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  $("run").disabled = true;
+  try {
+    saveSettings();
+    if (!repoInfo) repoInfo = await gh("");
+    const requestId = `[${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}]`;
+    const inputs = {
+      keyword: $("keyword").value.trim(), city: $("city").value.trim(),
+      country: $("country").value.trim().toLowerCase(), lang: $("lang").value.trim().toLowerCase(),
+      depth: $("depth").value, extra_keywords: $("extra").value.trim(), options: options(),
+      whatsapp_text: $("wa").value.trim(), retention_days: $("keep").value, request_id: requestId,
+    };
+    await gh(`/actions/workflows/${WORKFLOW}/dispatches`, { method: "POST", body: JSON.stringify({ ref: repoInfo.default_branch, inputs }) });
+    say("Started. Finding the run…", "ok");
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      const runs = await listRuns();
+      const mine = runs.find((r) => (r.display_title || r.name || "").includes(requestId));
+      if (mine) { say(`Running: ${mine.display_title}. This list refreshes every 20 seconds.`, "ok"); watch(); return; }
+    }
+    say("Started; the run has not shown up yet. Press Refresh in a minute.", "warn");
+  } catch (e) {
+    say(e.message, "bad");
+  } finally {
+    $("run").disabled = false;
+  }
+};
+
+// ── runs ─────────────────────────────────────────────────────────────────────
+let watcher = null;
+function watch() {
+  clearInterval(watcher);
+  watcher = setInterval(async () => {
+    const runs = await listRuns().catch(() => []);
+    if (!runs.some((r) => r.status !== "completed")) clearInterval(watcher);
+  }, 20000);
+}
+const fmtTime = (s) => new Date(s).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+function cell(tr, content) { const td = document.createElement("td"); if (content instanceof Node) td.append(content); else td.textContent = content; tr.append(td); return td; }
+
+async function listRuns() {
+  const data = await gh(`/actions/workflows/${WORKFLOW}/runs?per_page=15`);
+  const tbody = $("runs"); tbody.replaceChildren();
+  $("runsBox").hidden = !data.workflow_runs.length;
+  $("runsNote").textContent = data.workflow_runs.length ? "" : "No runs yet.";
+  for (const run of data.workflow_runs) {
+    const tr = document.createElement("tr");
+    cell(tr, fmtTime(run.created_at));
+    const title = (run.display_title || "").replace(/^scrape:\s*/, "").replace(/\s*\[[a-z0-9]{8}\]$/, "");
+    cell(tr, title);
+    const pill = document.createElement("span");
+    const state = run.status === "completed" ? run.conclusion : run.status;
+    pill.className = "pill " + (state === "success" ? "ok" : run.status === "completed" ? "bad" : "");
+    pill.textContent = state.replace("_", " ");
+    const a = document.createElement("a"); a.href = run.html_url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = " log";
+    const st = cell(tr, pill); st.append(a);
+    const res = cell(tr, run.status === "completed" && run.conclusion === "success" ? "" : "–");
+    if (run.status === "completed" && run.conclusion === "success") addArtifacts(run, res);
+    tbody.append(tr);
+  }
+  return data.workflow_runs;
+}
+
+async function addArtifacts(run, td) {
+  try {
+    const { artifacts } = await gh(`/actions/runs/${run.id}/artifacts`);
+    if (!artifacts.length) { td.textContent = "–"; return; }
+    for (const art of artifacts) {
+      if (art.expired) { td.append("expired"); continue; }
+      const b = document.createElement("button");
+      b.className = "quiet"; b.textContent = "Open";
+      b.onclick = () => openArtifact(art, run, b);
+      td.append(b);
+    }
+  } catch (e) { td.textContent = "–"; }
+}
+
+async function openArtifact(art, run, button) {
+  button.disabled = true;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${$("repo").value.trim()}/actions/artifacts/${art.id}/zip`,
+      { headers: { Authorization: `Bearer ${$("token").value.trim()}`, Accept: "application/vnd.github+json" } });
+    if (!r.ok) throw new Error(String(r.status));
+    await openFiles([new File([await r.arrayBuffer()], `${art.name}.zip`)]);
+    $("h-open").scrollIntoView({ behavior: "smooth" });
+  } catch (_) {
+    // GitHub hands the zip over from a storage host that browsers may block for scripts: download it by hand.
+    window.open(`${run.html_url}#artifacts`, "_blank", "noopener,noreferrer");
+    say("Your browser could not fetch the results directly. Download the artifact from the run page that just opened, then drop the zip in step 4.", "warn");
+  } finally { button.disabled = false; }
+}
+
+// ── open results: unzip, decrypt, preview ────────────────────────────────────
+const drop = $("drop");
+drop.onclick = () => $("pick").click();
+drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("pick").click(); } };
+$("pick").onchange = () => openFiles([...$("pick").files]).finally(() => { $("pick").value = ""; });
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); openFiles([...e.dataTransfer.files]); };
+
+async function inflate(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// The entries of a zip file, read from its central directory (so data descriptors do not matter).
+async function unzip(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("not a zip file");
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const out = [];
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error("damaged zip file");
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+    const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), commentLen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nameLen));
+    p += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith("/")) continue;
+    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    const data = u8.subarray(start, start + size);
+    if (method === 0) out.push({ name, data });
+    else if (method === 8) out.push({ name, data: await inflate(data) });
+    else throw new Error(`${name}: unsupported zip compression ${method}`);
+  }
+  return out;
+}
+
+// openssl enc -aes-256-cbc -pbkdf2 -iter ITER -md sha256: "Salted__", 8-byte salt, then the ciphertext.
+async function decrypt(data, password) {
+  const magic = new TextDecoder().decode(data.subarray(0, 8));
+  if (magic !== "Salted__") throw new Error("not encrypted by the scrape workflow");
+  const salt = data.subarray(8, 16), body = data.subarray(16);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: ITER }, base, 384));
+  const key = await crypto.subtle.importKey("raw", bits.subarray(0, 32), "AES-CBC", false, ["decrypt"]);
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv: bits.subarray(32, 48) }, key, body));
+  } catch (_) { throw new Error("wrong password"); }
+}
+
+async function openFiles(list) {
+  const box = $("files");
+  let entries = [];
+  try {
+    for (const f of list) {
+      const buf = await f.arrayBuffer();
+      if (/\.zip$/i.test(f.name)) entries.push(...await unzip(buf));
+      else entries.push({ name: f.name, data: new Uint8Array(buf) });
+    }
+    const pw = $("pw").value;
+    for (const e of entries) {
+      if (/\.enc$/i.test(e.name)) {
+        if (!pw) throw new Error("Type the results password first.");
+        e.data = await decrypt(e.data, pw);
+        e.name = e.name.replace(/\.enc$/i, "");
+      }
+    }
+  } catch (err) {
+    const p = document.createElement("p"); p.className = "bad"; p.textContent = err.message; box.prepend(p); return;
+  }
+  for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) box.prepend(showFile(e));
+}
+
+function parseCSV(text) {
+  text = text.replace(/^﻿/, "");
+  const rows = []; let row = [], field = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); rows.push(row); row = []; field = "";
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows.filter((r) => r.some((v) => v !== ""));
+}
+
+function showFile({ name, data }) {
+  const isHTML = /\.html?$/i.test(name), isCSV = /\.csv$/i.test(name);
+  const type = isHTML ? "text/html" : isCSV ? "text/csv" : "application/octet-stream";
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const div = document.createElement("div"); div.className = "file";
+  const title = document.createElement("b"); title.textContent = name.split("/").pop(); div.append(title);
+  const row = document.createElement("div"); row.className = "row"; div.append(row);
+  const dl = document.createElement("a"); dl.href = url; dl.download = name.split("/").pop(); dl.textContent = "Save file"; row.append(dl);
+
+  if (isCSV) {
+    const rows = parseCSV(new TextDecoder().decode(data));
+    const head = rows[0] || [], body = rows.slice(1);
+    const info = document.createElement("span"); info.className = "note"; info.textContent = `${body.length} rows, ${head.length} columns`; row.append(info);
+    const want = ["title", "category", "phone", "phone_type", "whatsapp_link", "instagram", "website", "email", "review_rating", "review_count", "address"];
+    const cols = want.map((c) => head.indexOf(c)).filter((i) => i >= 0);
+    const show = cols.length ? cols : head.map((_, i) => i).slice(0, 8);
+    const scroll = document.createElement("div"); scroll.className = "scroll";
+    const t = document.createElement("table"), th = document.createElement("thead"), tb = document.createElement("tbody");
+    const hr = document.createElement("tr"); show.forEach((i) => { const c = document.createElement("th"); c.textContent = head[i]; hr.append(c); }); th.append(hr);
+    body.slice(0, 200).forEach((r) => {
+      const tr = document.createElement("tr");
+      show.forEach((i) => { const td = document.createElement("td"); td.dir = "auto"; td.textContent = r[i] || ""; tr.append(td); });
+      tb.append(tr);
+    });
+    t.append(th, tb); scroll.append(t); div.append(scroll);
+    if (body.length > 200) { const n = document.createElement("p"); n.className = "note"; n.textContent = "Showing the first 200 rows; save the file for all of them."; div.append(n); }
+  }
+  if (isHTML) {
+    // The kit's outreach page runs no script; the sandbox keeps it that way and away from this page's token.
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation");
+    frame.src = url; frame.title = name;
+    div.append(frame);
+  }
+  return div;
+}
+
+if ($("token").value && $("repo").value) connect().catch((e) => say(e.message, "bad"));
+</script>
+</body>
+</html>

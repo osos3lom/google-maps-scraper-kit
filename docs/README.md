@@ -16,3 +16,4 @@ Short guides for the Google Maps Scraper Kit. Each page covers one task with the
 - [Roofing contractor leads](recipes/roofing-contractor-leads.md): for anyone selling to roofers and running several search terms in one job.
 - [Restaurant leads](recipes/restaurant-leads.md): for anyone selling to restaurants, cafes and pizza places.
 - [Saudi leads for WhatsApp and Instagram](recipes/saudi-whatsapp-leads.md): for outreach in Saudi Arabia, where businesses answer WhatsApp and Instagram rather than email.
+- [Run the kit on GitHub Actions, from a browser](recipes/github-actions.md): for anyone without a computer to leave running: start a scrape from a static page and open its encrypted results in the browser.

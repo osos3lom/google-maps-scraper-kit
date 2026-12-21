@@ -36,6 +36,7 @@ jobs:
       - run: python engine/test_cdp.py
       - run: python engine/test_website_browser.py
       - run: python engine/test_engine.py
+      - run: python .github/test_actions_scrape.py
       - run: bash -n scripts/scrape.sh
       - run: bash scripts/test_update.sh
         shell: bash

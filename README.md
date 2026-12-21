@@ -55,6 +55,7 @@ terminal, or let Claude Code, Codex or Cursor drive it for you in plain English.
 | 📋 Know what you get and where it stops | [What you get](#what-you-get) and [Honest limits](#honest-limits) |
 | 🏆 Compare it with gosom, omkarcloud, Apify, Outscraper and chat AIs | [How it compares](#how-it-compares) and [the open-source comparison](docs/best-google-maps-scrapers.md) |
 | 🧑‍🍳 Follow a worked recipe for dentists, roofers, restaurants or Saudi WhatsApp leads | [Guides and recipes](docs/README.md) |
+| ☁️ Run it on GitHub Actions from a browser, with nothing installed | [GitHub Actions recipe](docs/recipes/github-actions.md) |
 
 <sub>Sponsored by [Swiftproxy](https://www.swiftproxy.net/?ref=googlemapsscraperkit), [RapidProxy](https://www.rapidproxy.io/?ref=kit) and [SerpApi](https://serpapi.com/maps-scraper-kit-github). Paid placements; details [below](#sponsored-by).</sub>
 
@@ -371,7 +372,7 @@ One page per job, with the exact commands. Index: [docs/README.md](docs/README.m
 - [Google Maps scraper without an API key](docs/google-maps-scraper-no-api-key.md)
 - [Scrape Google Maps leads with Claude Code](docs/scrape-google-maps-leads-with-claude-code.md)
 - [Best open-source Google Maps scrapers on GitHub, compared](docs/best-google-maps-scrapers.md)
-- Recipes: [dentists](docs/recipes/dentist-leads.md), [roofing contractors](docs/recipes/roofing-contractor-leads.md), [restaurants](docs/recipes/restaurant-leads.md), [Saudi WhatsApp and Instagram leads](docs/recipes/saudi-whatsapp-leads.md)
+- Recipes: [dentists](docs/recipes/dentist-leads.md), [roofing contractors](docs/recipes/roofing-contractor-leads.md), [restaurants](docs/recipes/restaurant-leads.md), [Saudi WhatsApp and Instagram leads](docs/recipes/saudi-whatsapp-leads.md), [on GitHub Actions from a browser](docs/recipes/github-actions.md)
 
 ---
 
@@ -498,6 +499,7 @@ google-maps-scraper-kit/
 │   ├── test_scrape.py      offline tests, no network: python3 scripts/test_scrape.py
 │   └── test_update.sh      checks update.sh, no network: bash scripts/test_update.sh
 ├── docs/                   guides and recipes
+├── site/index.html         static page: start a scrape on GitHub Actions, decrypt its results in the browser
 ├── examples/               sample job body and batch keyword list
 ├── .claude/
 │   ├── settings.json       pre-approved local commands for hands-free runs
